@@ -14,7 +14,9 @@ fix, must fail there and pass at HEAD.
 
 Results of a command at a commit are cached in ``<run>/checks/``, keyed by
 commit and command, so a base is run once per run however many slices and
-rounds compare against it.
+rounds compare against it. Exit 126 and 127 are never cached: a command that
+is missing or not executable says the machine is not set up (no node_modules,
+no virtualenv), not that the commit fails, and the next run may find it.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from pathlib import Path
 from common import git, head, read_json, tail, write_json
 
 DEFAULT_TIMEOUT = int(os.environ.get("TROWEL_CHECK_TIMEOUT", "1800"))
+NOT_SET_UP = (126, 127)  # not executable, not found: the environment, not the commit
 DEP_DIRS = ("node_modules", ".venv", "venv", "vendor", ".bundle", "target")
 
 # Lines that name one failure. Each pattern's last group is the failure's name;
@@ -85,15 +88,20 @@ def _cache_key(commit: str, cmd: str, cwd: str) -> str:
     return hashlib.sha256(f"{commit}\0{cwd}\0{cmd}".encode()).hexdigest()[:16]
 
 
-def run_at(root: Path, rdir: Path, commit: str, command: dict, timeout: int = DEFAULT_TIMEOUT) -> dict:
+def run_at(root: Path, rdir: Path, commit: str, command: dict, timeout: int = DEFAULT_TIMEOUT,
+           retry_failed: bool = False) -> dict:
     """Run one command at a commit: in the working tree when the commit is HEAD
     and the tree has no changes at all, else in a detached worktree. Untracked
     files count: a new test file an agent has not committed yet is not part of
-    the commit, and a result cached for the commit must not include it."""
+    the commit, and a result cached for the commit must not include it.
+
+    ``retry_failed`` runs the command again when the cached result is a failure.
+    Preflight passes it: its failure stops the run and tells the user to fix the
+    machine and resume, and the commit is the same after they have."""
     cwd_rel = command.get("cwd") or ""
     path = Path(rdir) / "checks" / f"{_cache_key(commit, command['cmd'], cwd_rel)}.json"
     cached = read_json(path)
-    if cached is not None:
+    if cached is not None and cached.get("exit") not in NOT_SET_UP and not (retry_failed and cached.get("exit") != 0):
         return cached
     dirty = git(root, "status", "--porcelain", "--untracked-files=normal").stdout.strip()
     if commit == head(root) and not dirty:
@@ -102,7 +110,10 @@ def run_at(root: Path, rdir: Path, commit: str, command: dict, timeout: int = DE
         with worktree(root, commit) as tree:
             result = run_command(command["cmd"], tree / cwd_rel, timeout)
     result.update({"commit": commit, "cwd": cwd_rel})
-    write_json(path, result)
+    if result["exit"] in NOT_SET_UP:
+        path.unlink(missing_ok=True)
+    else:
+        write_json(path, result)
     return result
 
 

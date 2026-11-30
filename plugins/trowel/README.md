@@ -79,7 +79,7 @@ low-effort clerk agent runs and copies back.
 |---|---|
 | `args` | the flags and the run name |
 | `init` / `resume` | seal, clean tree, run dir, branch, spec index, commands, size, end-to-end detection and preflight / where a run left off |
-| `preflight` | the end-to-end check's needs, its dry start, the base build |
+| `preflight` | the end-to-end check's needs, its dry start, a lockfile install where `node_modules` is missing, the base build |
 | `plan` | the plan obeys the rules; writes the slice briefs with their reuse lists |
 | `commit --as <actor>` | how builders and fixers commit; a test belongs to the slice whose file it tests |
 | `checks` / `integration` | the project checks and the end-to-end check, one agent at a time, reused for unchanged code |
