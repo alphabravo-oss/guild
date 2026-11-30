@@ -60,7 +60,7 @@ with care. On a larger UI spec (37 requirements, seven slices) it finished unatt
 
 | Step | What happens | Done by |
 |---|---|---|
-| 1. Preflight | Seal check if the spec has one, clean tree, the spec indexed by requirement ID, build/lint/test commands from the project's files. The end-to-end check is named from the spec and the project's targets (Makefile, magefile, package.json, justfile), never the plain unit-test command. Code proves it can start: its runner on PATH, Docker when its definition uses containers, a dry start, and the build at the base commit. | code; a low-effort finder agent only when code cannot name the check |
+| 1. Preflight | Seal check if the spec has one, clean tree, the spec indexed by requirement ID, build/lint/test commands from the project's files. The end-to-end check is named from the spec and the project's targets (Makefile, magefile, package.json, justfile), never the plain unit-test command. Code proves it can start: its runner on PATH, Docker when its definition uses containers, a dry start, and the build at the base commit. Where a `package.json` and its lockfile have no `node_modules` (a fresh clone or a new git worktree), it runs the lockfile install first (`npm ci` or the pnpm, yarn or bun equivalent) and notes it as a concern. A resume after a preflight stop runs the failed commands again. | code; a low-effort finder agent only when code cannot name the check |
 | 2. Plan | Code measures the spec. If one builder can carry it, there is no planner. Otherwise one planner splits it into slices by ten written rules (S1-S10, `prompts/planner.md`) and takes an inventory, per slice, of what the codebase and its declared libraries already provide. Code checks the plan (every requirement owned, no shared files, no dependency cycles, every reuse item and anchor exists) and writes each slice's brief from the spec verbatim. | code; planner only when needed |
 | 3. Build | One Opus builder per slice, test-first, each starting as soon as the slices it depends on are done. Builders use the brief's reuse list, build only what the spec asks for, run the project checks and the end-to-end check once at the end through trowel, and never wait on another agent. | builder |
 | 4. Verify | **Each slice is spec-checked as soon as it lands**, while other slices are still building: old foundry's PROVE method, spec before code, plus a reuse audit (new code that re-does what already exists), a scope check (code no requirement needs) and failure states (restarts, partial writes, a remote dependency down or slow). **Code** checks everything is committed, no requirement IDs in production code, slice ownership, build, lint, the full test suite against the base, and the end-to-end check. | spec-checker per slice + code |
@@ -79,7 +79,7 @@ low-effort clerk agent runs and copies back.
 |---|---|
 | `args` | the flags and the run name |
 | `init` / `resume` | seal, clean tree, run dir, branch, spec index, commands, size, end-to-end detection and preflight / where a run left off |
-| `preflight` | the end-to-end check's needs, its dry start, the base build |
+| `preflight` | the end-to-end check's needs, its dry start, a lockfile install where `node_modules` is missing, the base build |
 | `plan` | the plan obeys the rules; writes the slice briefs with their reuse lists |
 | `commit --as <actor>` | how builders and fixers commit; a test belongs to the slice whose file it tests |
 | `checks` / `integration` | the project checks and the end-to-end check, one agent at a time, reused for unchanged code |

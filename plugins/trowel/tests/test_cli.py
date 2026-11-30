@@ -3,7 +3,7 @@ import os
 import subprocess
 import sys
 
-from conftest import PLUGIN, git, j, single_plan, write
+from conftest import MAKEFILE, PLUGIN, git, j, single_plan, write
 
 from common import load_state, write_json
 
@@ -150,3 +150,63 @@ def test_merge_spec_joins_shares_and_renumbers_gaps(run):
 def test_init_hands_the_workflow_its_spec_check_shares(repo):
     r = j(repo, "init", "--spec", "spec.md", "--run", "sh1")
     assert r["plan"]["shares"] == [load_state(repo / "trowel-archive" / "sh1")["plan"]["slices"]["all"]["requirement_ids"]]
+
+
+def test_resume_after_a_blocked_preflight_passes_once_the_missing_tool_is_installed(repo, tmp_path):
+    tool = tmp_path / "bin" / "buildtool"
+    write(repo, "Makefile", MAKEFILE.replace("build:\n", f"build:\n\t{tool}\n"))
+    git(repo, "add", "-A"); git(repo, "commit", "-qm", "build needs a tool")
+    r = j(repo, "init", "--spec", "spec.md", "--run", "m")
+    assert "exited 2" in r["blocked"] and "--resume m" in r["blocked"]  # make turns the shell's 127 into 2, which is cached
+    tool.parent.mkdir(); tool.write_text("#!/bin/sh\nexit 0\n"); tool.chmod(0o755)
+    p = j(repo, "preflight", "--run", "m")
+    assert p["ok"] and "preflight" in load_state(repo / "trowel-archive" / "m")["steps_done"]
+
+
+def test_preflight_installs_node_dependencies_a_fresh_worktree_lacks(repo, tmp_path, monkeypatch):
+    write(repo, "web/package.json", '{"scripts": {"build": "tsc"}}')
+    write(repo, "web/package-lock.json", "{}")
+    write(repo, ".gitignore", "__pycache__/\nnode_modules/\n")
+    git(repo, "add", "-A"); git(repo, "commit", "-qm", "web")
+    npm = tmp_path / "bin" / "npm"
+    npm.parent.mkdir()
+    npm.write_text('#!/bin/sh\nif [ "$1" = ci ]; then mkdir node_modules; exit 0; fi\n[ -d node_modules ] || exit 127\n')
+    npm.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{npm.parent}:{os.environ['PATH']}")
+    r = j(repo, "init", "--spec", "spec.md", "--run", "n")
+    assert not r["blocked"], r["blocked"]
+    assert [(x["cmd"], x["exit"]) for x in r["preflight"]][:1] == [("npm ci", 0)]
+    st = load_state(repo / "trowel-archive" / "n")
+    assert "preflight" in st["steps_done"] and any("npm ci" in c for c in st["concerns"])
+    assert not git(repo, "status", "--porcelain", "--", "web")
+
+
+def test_preflight_installs_nothing_without_a_lockfile_or_into_a_tracked_tree(repo):
+    import land
+    write(repo, "web/package.json", '{"scripts": {"build": "tsc"}}')
+    cmds = {"build": [{"cmd": "npm run build", "cwd": "web"}]}
+    assert land.missing_installs(repo, cmds) == []                       # no lockfile: an install would write one
+    write(repo, "web/package-lock.json", "{}")
+    assert land.missing_installs(repo, cmds) == []                       # node_modules not ignored: it would dirty the tree
+    write(repo, ".gitignore", "node_modules/\n")
+    assert land.missing_installs(repo, cmds) == [("web", "npm ci")]
+    (repo / "web" / "package-lock.json").rename(repo / "web" / "yarn.lock")
+    assert land.missing_installs(repo, cmds) == [("web", "yarn install --frozen-lockfile")]
+    write(repo, "web/.yarnrc.yml", "nodeLinker: node-modules\n")
+    assert land.missing_installs(repo, cmds) == [("web", "yarn install --immutable")]
+    (repo / "web" / "node_modules").mkdir()
+    assert land.missing_installs(repo, cmds) == []
+
+
+def test_a_missing_build_tool_blocks_with_a_hint_and_is_run_again_on_resume(repo, tmp_path):
+    import land
+    rdir = repo / "trowel-archive" / "h"
+    assert not j(repo, "init", "--spec", "spec.md", "--run", "h")["blocked"]
+    tool = tmp_path / "buildtool"
+    st = load_state(rdir)
+    st["commands"]["build"] = [{"cmd": str(tool), "cwd": ""}]
+    write_json(rdir / "state.json", st)
+    pf = land.preflight(repo, rdir, None)
+    assert not pf["ok"] and "exited 127" in pf["stop"] and "dependencies are probably not installed" in pf["stop"]
+    tool.write_text("#!/bin/sh\nexit 0\n"); tool.chmod(0o755)
+    assert land.preflight(repo, rdir, None)["ok"]

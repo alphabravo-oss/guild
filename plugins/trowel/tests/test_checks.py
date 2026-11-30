@@ -53,6 +53,28 @@ def test_results_are_cached_per_commit(repo, tmp_path):
     assert checks.run_at(repo, tmp_path, sha, _cmd("date +%s%N")) == first
 
 
+def test_a_missing_tool_is_never_cached_and_preflight_retries_a_cached_failure(repo, tmp_path):
+    sha = head(repo)
+    tool = tmp_path / "tool"
+    cmd = _cmd(f"{tool} x")
+    assert checks.run_at(repo, tmp_path, sha, cmd)["exit"] == 127
+    assert not list((tmp_path / "checks").glob("*.json"))
+    tool.write_text("#!/bin/sh\nexit 1\n"); tool.chmod(0o755)
+    assert checks.run_at(repo, tmp_path, sha, cmd)["exit"] == 1
+    tool.write_text("#!/bin/sh\nexit 0\n")
+    assert checks.run_at(repo, tmp_path, sha, cmd)["exit"] == 1                       # a real failure stays cached
+    assert checks.run_at(repo, tmp_path, sha, cmd, retry_failed=True)["exit"] == 0    # preflight runs it again
+    assert checks.run_at(repo, tmp_path, sha, cmd)["exit"] == 0
+
+
+def test_a_cached_missing_tool_from_an_older_trowel_is_run_again(repo, tmp_path):
+    sha = head(repo)
+    checks.run_at(repo, tmp_path, sha, _cmd("true"))
+    path = next((tmp_path / "checks").glob("*.json"))
+    path.write_text(path.read_text().replace('"exit": 0', '"exit": 127'))
+    assert checks.run_at(repo, tmp_path, sha, _cmd("true"))["exit"] == 0
+
+
 def test_fail_before_pass_after(repo):
     before = head(repo)
     write(repo, "calc.py", "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n")

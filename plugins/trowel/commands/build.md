@@ -45,7 +45,9 @@ The workflow returns `{status, message, run, run_dir, report, counts, mode, roun
 - `capped`: the run reached its agent-call cap (`--max-agents`) and stopped early; the report covers what was done.
   Show it as for `done_with_gaps`.
 - `blocked`: preflight or planning stopped the run before building. Show `message` verbatim: it names the command that
-  failed and its output, or the rule a plan broke. Nothing was built.
+  failed and its output, or the rule a plan broke. Nothing was built. The fix is the user's to make or to ask you for:
+  do not install dependencies, edit the run directory or resume on your own. Once the cause is fixed,
+  `--resume <run>` runs preflight again from scratch.
 - `stopped`: `init` or `resume` refused (a dirty tree, a broken seal, an existing run, the wrong branch). Show `message`.
 - `error`: show `message` and the last lines of `timeline`. A rerun with `--resume <run>` continues from the last
   completed step.

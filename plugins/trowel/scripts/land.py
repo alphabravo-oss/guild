@@ -2,8 +2,9 @@
 
 ``preflight``     before anything is built: the integration check's needs (its
                   runner on PATH, a Docker daemon), a dry start of the check,
-                  and the build at the base commit. Any that fails stops the
-                  run with the command and its output.
+                  a lockfile install where node_modules is missing, and the
+                  build at the base commit. Any that fails stops the run with
+                  the command and its output; a resume runs them again.
 ``commit``        how builders and fixers commit. In a split build it stages
                   only the files the actor's slice owns and refuses the rest.
 ``integration``   runs the spec's end-to-end check and records its exit code
@@ -119,6 +120,31 @@ def commit(root: Path, rdir: Path, actor: str, message: str, paths: list[str], a
 # ---------------------------------------------------------------------------
 # Preflight
 # ---------------------------------------------------------------------------
+NODE_INSTALLS = (("pnpm-lock.yaml", "pnpm install --frozen-lockfile"), ("yarn.lock", "yarn install --frozen-lockfile"),  # yarn 1
+                 ("bun.lockb", "bun install --frozen-lockfile"), ("bun.lock", "bun install --frozen-lockfile"),
+                 ("package-lock.json", "npm ci"))
+
+
+def missing_installs(root: Path, commands: dict) -> list[tuple[str, str]]:
+    """(cwd, install command) for each directory the project's commands run in that has a package.json and a
+    lockfile but no node_modules: a fresh clone or a new git worktree, where every script fails with "not found".
+
+    Only an install that leaves the tree clean is offered: one from a lockfile, into a node_modules git ignores.
+    Other ecosystems are left alone because their build commands fetch what they need (go, cargo, maven, gradle,
+    dotnet)."""
+    out = []
+    for cwd in sorted({c.get("cwd") or "" for k in ("build", "lint", "test") for c in commands.get(k, [])}):
+        d = Path(root) / cwd
+        if not (d / "package.json").is_file() or (d / "node_modules").exists():
+            continue
+        cmd = next((cmd for lock, cmd in NODE_INSTALLS if (d / lock).is_file()), None)
+        if cmd and cmd.startswith("yarn") and (d / ".yarnrc.yml").is_file():
+            cmd = "yarn install --immutable"  # yarn 2 and later, which dropped --frozen-lockfile
+        if cmd and git(root, "check-ignore", "-q", f"{Path(cwd) / 'node_modules'}/").returncode == 0:
+            out.append((cwd, cmd))
+    return out
+
+
 def preflight(root: Path, rdir: Path, integ: dict | None, extra_needs: list[str] = ()) -> dict:
     """Run what the integration check needs, its dry start, and the base build.
     Records the check in state and marks ``preflight`` when everything passes."""
@@ -132,11 +158,18 @@ def preflight(root: Path, rdir: Path, integ: dict | None, extra_needs: list[str]
             r = checks.run_command(integ["dry_run"], Path(root) / (integ.get("cwd") or ""), timeout=900)
             ran.append({"what": "dry start of the integration check", "cmd": integ["dry_run"], "exit": r["exit"],
                         "tail": tail(r["tail"], 15)})
+    installed = []
+    for cwd, cmd in missing_installs(root, state.get("commands", {})):
+        r = checks.run_command(cmd, Path(root) / cwd, timeout=900)
+        ran.append({"what": f"installing dependencies in {cwd or '.'} (no node_modules there)", "cmd": cmd, "exit": r["exit"],
+                    "tail": tail(r["tail"], 15)})
+        installed.append(f"{cwd or '.'} had no node_modules; preflight ran `{cmd}` there")
     for c in state.get("commands", {}).get("build", []):
-        r = checks.run_at(root, rdir, state["base_commit"], c)
+        r = checks.run_at(root, rdir, state["base_commit"], c, retry_failed=True)
         ran.append({"what": "the build at the base commit", "cmd": c["cmd"], "exit": r["exit"], "tail": tail(r["tail"], 15)})
     failed = [x for x in ran if x["exit"] != 0]
     warnings = [] if integ else ["no integration or end-to-end check: verification runs build, lint and unit tests only"]
+    warnings += installed
     if integ and not integ.get("exists", True):
         warnings.append(f"`{integ['command']}` does not exist yet; the builder writes it")
     with update_state(rdir) as st:
@@ -148,6 +181,9 @@ def preflight(root: Path, rdir: Path, integ: dict | None, extra_needs: list[str]
     if failed:
         stop = "The build cannot start here. " + " ".join(
             f"{x['what']}: `{x['cmd']}` exited {x['exit']}:\n{x['tail']}\n" for x in failed)
+        if any(x["exit"] in checks.NOT_SET_UP for x in failed):
+            stop += ("Exit 126 or 127 means a tool the command needs is missing or cannot run: the project's "
+                     "dependencies are probably not installed in this checkout (for example `npm ci`, `uv sync`). ")
         stop += f"Fix this, then continue with /trowel:build --resume {state.get('run')}."
         return {"ok": False, "stop": stop, "ran": ran, "integration": integ}
     return {"ok": True, "stop": "", "ran": ran, "integration": integ, "warnings": warnings}
