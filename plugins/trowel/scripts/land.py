@@ -2,8 +2,9 @@
 
 ``preflight``     before anything is built: the integration check's needs (its
                   runner on PATH, a Docker daemon), a dry start of the check,
-                  and the build at the base commit. Any that fails stops the
-                  run with the command and its output.
+                  a lockfile install where node_modules is missing, and the
+                  build at the base commit. Any that fails stops the run with
+                  the command and its output; a resume runs them again.
 ``commit``        how builders and fixers commit. In a split build it stages
                   only the files the actor's slice owns and refuses the rest.
 ``integration``   runs the spec's end-to-end check and records its exit code
@@ -119,7 +120,7 @@ def commit(root: Path, rdir: Path, actor: str, message: str, paths: list[str], a
 # ---------------------------------------------------------------------------
 # Preflight
 # ---------------------------------------------------------------------------
-NODE_INSTALLS = (("pnpm-lock.yaml", "pnpm install --frozen-lockfile"), ("yarn.lock", "yarn install --frozen-lockfile"),
+NODE_INSTALLS = (("pnpm-lock.yaml", "pnpm install --frozen-lockfile"), ("yarn.lock", "yarn install --frozen-lockfile"),  # yarn 1
                  ("bun.lockb", "bun install --frozen-lockfile"), ("bun.lock", "bun install --frozen-lockfile"),
                  ("package-lock.json", "npm ci"))
 
@@ -137,6 +138,8 @@ def missing_installs(root: Path, commands: dict) -> list[tuple[str, str]]:
         if not (d / "package.json").is_file() or (d / "node_modules").exists():
             continue
         cmd = next((cmd for lock, cmd in NODE_INSTALLS if (d / lock).is_file()), None)
+        if cmd and cmd.startswith("yarn") and (d / ".yarnrc.yml").is_file():
+            cmd = "yarn install --immutable"  # yarn 2 and later, which dropped --frozen-lockfile
         if cmd and git(root, "check-ignore", "-q", f"{Path(cwd) / 'node_modules'}/").returncode == 0:
             out.append((cwd, cmd))
     return out

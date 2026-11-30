@@ -17,8 +17,9 @@ agents and no MCP server.
 
 1. **Preflight**, in code: the spec's seal if it carries one, a clean working tree, the project's build, lint and test commands, the
    spec's integration or end-to-end check, and proof it can start here (its runner, a Docker daemon if it uses one, a
-   dry start, the build at the base commit). If code cannot name the check, one cheap agent does. A check that cannot
-   start stops the run with the failing command and its output.
+   dry start, the build at the base commit). If code cannot name the check, one cheap agent does. Where `node_modules`
+   is missing next to a `package.json` and its lockfile, preflight runs the lockfile install first. A check that cannot
+   start stops the run with the failing command and its output; fix the cause and `--resume` runs it again.
 2. **Plan**, in code first: if the spec fits one builder's budget, one builder. Only an over-budget spec gets a
    planner, which splits it by ten written rules (S1-S10), checked in code.
 3. **Build**: one Opus builder per slice (one for most specs), test-first, from the spec text verbatim. It must run the

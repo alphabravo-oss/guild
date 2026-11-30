@@ -190,5 +190,23 @@ def test_preflight_installs_nothing_without_a_lockfile_or_into_a_tracked_tree(re
     assert land.missing_installs(repo, cmds) == []                       # node_modules not ignored: it would dirty the tree
     write(repo, ".gitignore", "node_modules/\n")
     assert land.missing_installs(repo, cmds) == [("web", "npm ci")]
+    (repo / "web" / "package-lock.json").rename(repo / "web" / "yarn.lock")
+    assert land.missing_installs(repo, cmds) == [("web", "yarn install --frozen-lockfile")]
+    write(repo, "web/.yarnrc.yml", "nodeLinker: node-modules\n")
+    assert land.missing_installs(repo, cmds) == [("web", "yarn install --immutable")]
     (repo / "web" / "node_modules").mkdir()
     assert land.missing_installs(repo, cmds) == []
+
+
+def test_a_missing_build_tool_blocks_with_a_hint_and_is_run_again_on_resume(repo, tmp_path):
+    import land
+    rdir = repo / "trowel-archive" / "h"
+    assert not j(repo, "init", "--spec", "spec.md", "--run", "h")["blocked"]
+    tool = tmp_path / "buildtool"
+    st = load_state(rdir)
+    st["commands"]["build"] = [{"cmd": str(tool), "cwd": ""}]
+    write_json(rdir / "state.json", st)
+    pf = land.preflight(repo, rdir, None)
+    assert not pf["ok"] and "exited 127" in pf["stop"] and "dependencies are probably not installed" in pf["stop"]
+    tool.write_text("#!/bin/sh\nexit 0\n"); tool.chmod(0o755)
+    assert land.preflight(repo, rdir, None)["ok"]
