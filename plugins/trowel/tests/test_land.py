@@ -29,6 +29,22 @@ def test_commit_in_a_split_takes_only_owned_files(run):
     assert not refused["ok"] and refused["refused"]["sub.py"] == "owned by s2"
 
 
+def test_commit_takes_a_directory_and_a_message_file(run):
+    root, name, rdir = _split(run)
+    write(root, "calc.py", SUB)
+    write(root, "pkg/a_test.py", "")
+    write(root, "pkg/deep/b_test.py", "")
+    write(root, "pkgother/c_test.py", "")
+    write(root, "msg.txt", "add the pkg tests\n\nwhy: coverage\n")
+    r = j(root, "commit", "--run", name, "--as", "fix:s1", "-F", str(root / "msg.txt"), "./pkg/")
+    assert r["ok"] and r["files"] == ["pkg/a_test.py", "pkg/deep/b_test.py"]
+    assert git(root, "log", "-1", "--format=%B") == "add the pkg tests\n\nwhy: coverage"
+    # a directory holding another slice's file takes the rest and leaves that one, as a commit with no path does
+    write(root, "sub.py", "x = 1\n")
+    r = j(root, "commit", "--run", name, "--as", "s1", "-m", "all of it", ".")
+    assert r["ok"] and "calc.py" in r["files"] and "sub.py" in r["left_uncommitted"]
+
+
 def test_a_fixer_may_commit_files_no_slice_owns(run):
     root, name, rdir = _split(run)
     state = load_state(rdir)

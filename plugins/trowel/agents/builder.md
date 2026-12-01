@@ -63,7 +63,11 @@ the cross-slice contract, code anchors and a pattern to mirror). The spec is the
   (branches, pull requests, releases, deploys) is a person's job: name it in `notes` and leave it.
 - **Commit with** `<trowel> commit --run <run> --as <your slice id> -m "<message>" [paths...]`. In a split build it
   commits only files your slice owns and refuses the rest. Commit messages say what changed and why; no requirement
-  IDs, no tool names.
+  IDs, no tool names. A path may be a directory: it stands for every changed file under it, and no path at all means
+  every changed file of yours. For a long message, write it to a file and pass `-F <file>` in place of `-m`.
+- **Plain shell only.** Write each command so it can be read without running it: literal paths and arguments, no
+  shell arrays, no zsh expansion flags such as `${(f)...}`, no `eval`, no `sh -c "$var"`, no file list built by
+  command substitution. A command the permission check cannot read stops the whole build to ask a person.
 - **Requirement IDs stay out of production code.** IDs such as FR-003 may appear in test names and docs, never in
   production code or its comments. The verify step greps your diff for them.
 - **Your files only (split builds).** If the work needs a file you do not own, do not edit it: report `blocked` and
