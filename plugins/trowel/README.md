@@ -81,7 +81,7 @@ low-effort clerk agent runs and copies back.
 | `init` / `resume` | seal, clean tree, run dir, branch, spec index, commands, size, end-to-end detection and preflight / where a run left off |
 | `preflight` | the end-to-end check's needs, its dry start, a lockfile install where `node_modules` is missing, the base build |
 | `plan` | the plan obeys the rules; writes the slice briefs with their reuse lists |
-| `commit --as <actor>` | how builders and fixers commit; a test belongs to the slice whose file it tests |
+| `commit --as <actor>` | how builders and fixers commit; a test belongs to the slice whose file it tests. A path may be a directory (every changed file under it); `-F <file>` reads the message from a file |
 | `checks` / `integration` | the project checks and the end-to-end check, one agent at a time, reused for unchanged code |
 | `merge-spec` | joins the per-slice spec checks |
 | `verify --round N` | the round's code check, and fail-before/pass-after for the previous round's fixes |

@@ -5,7 +5,7 @@
     trowel init        --spec PATH --run NAME [--max-rounds N] [--max-agents N] [--no-branch]
     trowel preflight   --run NAME [--command CMD [--cwd DIR] [--need CMD ...] | --none]
     trowel plan        --run NAME
-    trowel commit      --run NAME --as ACTOR [--also SLICES] -m MESSAGE [PATH ...]
+    trowel commit      --run NAME --as ACTOR [--also SLICES] (-m MESSAGE | -F FILE) [PATH ...]
     trowel integration --run NAME
     trowel checks      --run NAME
     trowel verify      --run NAME --round N
@@ -273,7 +273,8 @@ def _dispatch(root: Path, a) -> dict:
     if a.cmd == "plan":
         return cmd_plan(root, rdir)
     if a.cmd == "commit":
-        return land.commit(root, rdir, a.actor, a.message, a.paths, tuple(x for x in a.also.split(",") if x))
+        message = Path(a.message_file).read_text().strip() if a.message_file else a.message
+        return land.commit(root, rdir, a.actor, message, a.paths, tuple(x for x in a.also.split(",") if x))
     if a.cmd == "integration":
         return land.integration(root, rdir)
     if a.cmd == "checks":
@@ -317,7 +318,9 @@ def _parser() -> argparse.ArgumentParser:
     s = sub.add_parser("commit")
     s.add_argument("--run", required=True)
     s.add_argument("--as", dest="actor", required=True)
-    s.add_argument("-m", dest="message", required=True)
+    msg = s.add_mutually_exclusive_group(required=True)
+    msg.add_argument("-m", dest="message")
+    msg.add_argument("-F", dest="message_file", help="read the commit message from this file")
     s.add_argument("--also", default="", help="fixers: slices no fixer works on this round, comma-separated")
     s.add_argument("paths", nargs="*")
     s = sub.add_parser("merge-spec")

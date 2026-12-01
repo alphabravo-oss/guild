@@ -159,7 +159,7 @@ Write your result to ${RDIR}/checks/spec-r${rnd}${k ? `-${k}` : ''}.json.`, { la
       : `Build the whole spec: ${RDIR}/spec.md is your brief, verbatim.${slice[id].brief ? ` The planner's code anchors and patterns are in ${slice[id].brief}.` : ''}`}
 ${ctx()}
 ${integLine(`integ-${id}`)}
-Commit with: ${T} commit ${RR} --as ${id} -m "<message>" [paths...]${SPLIT ? `
+Commit with: ${T} commit ${RR} --as ${id} -m "<message>" [files or directories...]${SPLIT ? `
 Other slices may be building in this tree at the same time; you own only: ${slice[id].files.join(', ')}.` : ''}`, { label: `build:${id}`, phase: 'Build', agentType: 'trowel:builder', model: 'opus', schema: BUILDER })
     if (r && r.status !== 'complete') concern(`builder of ${id} reported ${r.status}: ${[r.notes, ...(r.needs_files || [])].filter(Boolean).join('; ')}`)
     if (SPLIT) sliceCheck(id) // started, not awaited: slices that depend on this one start now
@@ -198,7 +198,7 @@ Other slices may be building in this tree at the same time; you own only: ${slic
 Failures (V${R}-n), with the commands' output: ${RDIR}/checks/verify-r${R}.json. Gaps (G-n): ${RDIR}/checks/spec-r1.json${R > 1 ? `, with this round's re-check evidence in ${RDIR}/checks/spec-r${R}.json` : ''}.${SPLIT ? ` Your slice's brief: ${slice[sid].brief}` : ''}
 ${ctx()}
 ${integLine(`integ-fix-${sid}-r${R}`)}
-Commit with: ${T} commit ${RR} --as fix:${sid}${free.length ? ` --also ${free.join(',')}` : ''} -m "<message>" [paths...]${free.length ? `
+Commit with: ${T} commit ${RR} --as fix:${sid}${free.length ? ` --also ${free.join(',')}` : ''} -m "<message>" [files or directories...]${free.length ? `
 No fixer works on slices ${free.join(', ')} this round, so you may also commit their files.` : ''}
 Write ${RDIR}/fixes/r${R}-${sid}.json.`, { label: `fix:${sid}:r${R}`, phase: 'Fix', agentType: 'trowel:fixer', model: 'opus', schema: FIXER })))
   }

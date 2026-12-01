@@ -95,11 +95,21 @@ def _changed_paths(root: Path) -> list[str]:
 
 def commit(root: Path, rdir: Path, actor: str, message: str, paths: list[str], also: tuple[str, ...] = ()) -> dict:
     state = load_state(rdir)
-    explicit = [p[2:] if p.startswith("./") else p for p in paths]
-    targets = explicit or _changed_paths(root)
+    # A path that names a directory stands for the changed files under it, so no caller has to build a file list
+    # in the shell. Those are filtered like the no-path case; only a file named outright is refused.
+    changed = _changed_paths(root)
+    explicit, swept = [], [] if paths else changed
+    for p in paths:
+        p = (p[2:] if p.startswith("./") else p).rstrip("/")
+        under = changed if p in ("", ".") else [c for c in changed if c.startswith(p + "/")]
+        if under:
+            swept += under
+        elif p not in ("", "."):
+            explicit.append(p)
+    targets = list(dict.fromkeys(explicit + swept))
     refused = {p: why for p in targets if (why := may_commit(state, actor, p, also))}
-    if explicit and refused:
-        return {"ok": False, "error": "refused: you may not commit these files", "refused": refused}
+    if named := {p: why for p, why in refused.items() if p in explicit}:
+        return {"ok": False, "error": "refused: you may not commit these files", "refused": named}
     targets = [p for p in targets if p not in refused]
     if not targets:
         return {"ok": False, "error": "nothing of yours to commit", "left_uncommitted": refused}
