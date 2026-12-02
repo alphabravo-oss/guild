@@ -65,9 +65,16 @@ the cross-slice contract, code anchors and a pattern to mirror). The spec is the
   commits only files your slice owns and refuses the rest. Commit messages say what changed and why; no requirement
   IDs, no tool names. A path may be a directory: it stands for every changed file under it, and no path at all means
   every changed file of yours. For a long message, write it to a file and pass `-F <file>` in place of `-m`.
+- **Change files with the Edit and Write tools, not through the shell.** No script in a heredoc
+  (`python3 - <<'E'`), `python -c`, `perl -e` or `sed -i` that rewrites a file, and no `cat > file <<EOF`: file
+  text passed through a Bash call is read by the permission check as if it were shell, and text it cannot read
+  (a Makefile's `$${VAR:-}` is one) stops the whole build to ask a person. A change to several files is several
+  Edit calls. If a script really is the right tool (a generated file, a bulk rename), write it to a file with Write
+  and run it as `python3 <path>`.
 - **Plain shell only.** Write each command so it can be read without running it: literal paths and arguments, no
   shell arrays, no zsh expansion flags such as `${(f)...}`, no `eval`, no `sh -c "$var"`, no file list built by
-  command substitution. A command the permission check cannot read stops the whole build to ask a person.
+  command substitution. A command the permission check cannot read stops the whole build to ask a person, and
+  when nobody answers it is refused.
 - **Requirement IDs stay out of production code.** IDs such as FR-003 may appear in test names and docs, never in
   production code or its comments. The verify step greps your diff for them.
 - **Your files only (split builds).** If the work needs a file you do not own, do not edit it: report `blocked` and
