@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/forge-4.4.1-1E88E5?style=flat-square" alt="forge 4.4.1"/>
+  <img src="https://img.shields.io/badge/forge-4.5.0-1E88E5?style=flat-square" alt="forge 4.5.0"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -40,7 +40,7 @@ flowchart TB
     spec --> foundry([→ Foundry])
 ```
 
-Brownfield runs add a `flow-mapper` agent before R2 so the interviewer walks you through hop-by-hop confirmation against an LSP-anchored graph. Greenfield runs skip flow mapping entirely. Cosmetic runs skip even research, going straight from R-pre to R3.
+Standard runs, the default for an existing codebase, trace your request through the code during the survey, so the interview asks about every place where the request assumes something the code does not do. Brownfield runs are opt-in (`--brownfield`), meant for a single-flow feature built with Foundry: they add a `flow-mapper` agent before R2 so the interviewer walks you through hop-by-hop confirmation against an LSP-anchored graph. Greenfield runs skip the request trace and flow mapping entirely. Cosmetic runs skip even research, going straight from R-pre to R3.
 
 ---
 
@@ -48,8 +48,8 @@ Brownfield runs add a `flow-mapper` agent before R2 so the interviewer walks you
 
 | Phase | What it does | Outputs |
 |---|---|---|
-| **R-pre MODE DETECT** | Classifies the run as `brownfield` / `greenfield` / `cosmetic` and confirms with you | `state.md` mode field |
-| **R0 SURVEY** | 4 Explore agents map architecture, data, surface, and infra in parallel | `survey/architecture.md`, `survey/data.md`, `survey/surface.md`, `survey/infra.md` |
+| **R-pre MODE DETECT** | Classifies the run as `standard` / `greenfield` / `cosmetic` (or `brownfield`, only when you ask for it), checks whether the work is already divided into units, and confirms with you | `state.md` mode field |
+| **R0 SURVEY** | 4 Explore agents map architecture, data, surface, and infra in parallel; in standard mode each also traces the request through the code and lists where it assumes something the code does not do | `survey/architecture.md`, `survey/data.md`, `survey/surface.md`, `survey/infra.md` |
 | **R1 SYNTHESIZE** | Merges survey outputs into one grounded reality document | `survey/reality.md` |
 | **R1.5 RESEARCH** | Targeted online research for library versions, API shapes, common gotchas | inline citations in subsequent stages |
 | **R2 INTERVIEW** | Adaptive `AskUserQuestion` interview; brownfield mode adds flow-graph + node-by-node hop confirmation; **INTV-01** captures implicit environmental facts as `A-AUTO-NNN` entries | `transcript.md` (every answer tagged `A-NNN` with `[IMPLICIT_FACT:*]` markers) |

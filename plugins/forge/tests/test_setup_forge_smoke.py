@@ -223,7 +223,7 @@ def test_unknown_flag_does_not_reach_the_feature_slug(run_setup_forge, tmp_path)
 
 # -----------------------------------------------------------------------------
 # Test 6: the documented mode flags are ACCEPTED, and are also kept out of the
-#         slug. `--brownfield` / `--greenfield` / `--cosmetic` are declared in
+#         slug. `--standard` / `--brownfield` / `--greenfield` / `--cosmetic` are declared in
 #         commands/plan.md's argument-hint and consumed by the interview, so the
 #         unknown-flag refusal must not swallow them — and the pre-fix slug
 #         corruption ("test-feature-greenfield") must not come back either.
@@ -268,3 +268,15 @@ def test_multi_word_feature_name_still_accumulates(run_setup_forge, tmp_path):
         "and slugify to 'my-other-thing'; forge-specs contained: "
         f"{sorted(p.name for p in (tmp_path / 'forge-specs').glob('*'))}"
     )
+
+
+def test_standard_mode_flag_is_accepted_and_kept_out_of_the_slug(run_setup_forge, tmp_path):
+    result = run_setup_forge("test-feature", "--no-survey", "--standard")
+
+    assert result.process.returncode == 0, (
+        "'--standard' is documented in commands/plan.md's argument-hint and "
+        f"must be accepted; returncode {result.process.returncode}\n"
+        f"stderr:\n{result.process.stderr}"
+    )
+    assert (tmp_path / "forge-specs" / "test-feature").is_dir()
+    assert not _names_containing(tmp_path, "standard")

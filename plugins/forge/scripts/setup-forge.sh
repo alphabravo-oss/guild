@@ -38,7 +38,8 @@ OPTIONS:
   --no-survey           Skip codebase survey (for greenfield/empty projects)
   --first-principles    Challenge assumptions before detailed spec gathering
   --focus <dirs>        Comma-separated directories to focus survey on (e.g., src/auth,src/api)
-  --brownfield          Force V3 brownfield mode (skips mode auto-detection)
+  --standard            Force standard mode: V2 pipeline with the request traced through the code (the default for an existing codebase)
+  --brownfield          Force V3 brownfield mode: flow graph and hop-by-hop interview, for a single-flow feature built with Foundry
   --greenfield          Force V2 greenfield mode (skips mode auto-detection)
   --cosmetic            Force cosmetic mode (skips mode auto-detection)
   -h, --help            Show this help
@@ -112,7 +113,7 @@ HELP_EOF
       FOCUS_DIRS="$2"
       shift 2
       ;;
-    --brownfield|--greenfield|--cosmetic)
+    --standard|--brownfield|--greenfield|--cosmetic)
       # Mode-selection flags, documented in commands/plan.md's argument-hint.
       # The interview reads the mode from the invocation itself (plan.md step 1
       # "use that mode verbatim"); the script's only job is to CONSUME them so

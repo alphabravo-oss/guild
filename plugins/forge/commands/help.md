@@ -16,15 +16,17 @@ Unlike traditional spec interviews that ask generic questions, Forge:
 
 - **Surveys your codebase first** with 4 parallel Explore agents.
 - **Researches the ecosystem** for stale-knowledge invalidation and feature-shape orientation.
-- **Detects build mode** — `brownfield`, `greenfield`, or `cosmetic` — and routes accordingly.
+- **Detects build mode** — `standard`, `greenfield`, or `cosmetic` (`brownfield` is opt-in) — and routes accordingly.
+- **Traces your request through the code** and asks about every place where it assumes something the code does not do.
+- **Notices work that is already divided** into cards or tickets and asks whether you want one spec per unit.
 - **Grounds every question** in real code and verified library facts.
 - **Produces foundry-native specs** with tagged requirement IDs, verbatim transcript appendix, and (for brownfield) a flow delta against the existing system.
 
 ## How it works
 
 ```
-R-pre: MODE DETECT  -> brownfield / greenfield / cosmetic
-R0:    SURVEY       -> 4 parallel Explore agents map the codebase
+R-pre: MODE DETECT  -> standard / greenfield / cosmetic (brownfield on request)
+R0:    SURVEY       -> 4 parallel Explore agents map the codebase and trace the request through it
 R1:    SYNTHESIZE   -> Merge findings into reality.md
 R1.5:  RESEARCH     -> Targeted online research grounded in survey findings
 R2:    INTERVIEW    -> Multi-round adaptive interview
@@ -37,11 +39,12 @@ R4:    VALIDATE     -> Verify references, citations, coverage, verbatim fidelity
 
 | Mode | When | Output |
 |---|---|---|
-| **brownfield** | Existing codebase, flow-shaped request | `spec.md` + `flow-delta.json` (grounded hops against the existing system) |
+| **standard** | Existing codebase, any feature request (the default) | `spec.md`, with request-vs-code mismatches settled in the interview |
+| **brownfield** | Opt-in: one flow with one attachment point, built with Foundry | `spec.md` + `flow-delta.json` (grounded hops; only Foundry reads the delta) |
 | **greenfield** | Empty / near-empty target | `spec.md` (end-state) |
-| **cosmetic** | Non-flow-shaped (styling, copy, deps, docs, minor refactor) | `spec.md` (no flow mapping) |
+| **cosmetic** | Styling, copy, deps, docs, minor refactor | `spec.md` (no request trace) |
 
-Forge auto-detects based on file count and request shape, then confirms with you. Override explicitly with `--brownfield` / `--greenfield` / `--cosmetic`.
+Forge auto-detects based on file count and request shape, then confirms with you. It never picks brownfield by itself. Override explicitly with `--standard` / `--brownfield` / `--greenfield` / `--cosmetic`.
 
 ## Commands
 
@@ -63,7 +66,8 @@ Start a new specification interview.
 - `--focus <dirs>` — comma-separated directories to focus the survey on
 - `--first-principles` — challenge assumptions before detailed gathering
 - `--no-survey` — skip codebase survey (greenfield / empty projects)
-- `--brownfield` — force brownfield mode
+- `--standard` — force standard mode
+- `--brownfield` — force brownfield mode (flow graph and hop-by-hop interview; for a single-flow feature built with Foundry)
 - `--greenfield` — force greenfield mode
 - `--cosmetic` — force cosmetic mode
 
