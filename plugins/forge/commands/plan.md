@@ -1,6 +1,6 @@
 ---
 description: "Start a codebase-aware specification interview for a feature"
-argument-hint: "FEATURE_NAME [--context FILE] [--output-dir DIR] [--no-survey] [--focus DIRS] [--first-principles] [--brownfield] [--greenfield] [--cosmetic]"
+argument-hint: "FEATURE_NAME [--context FILE] [--output-dir DIR] [--no-survey] [--focus DIRS] [--first-principles] [--standard] [--brownfield] [--greenfield] [--cosmetic]"
 allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/scripts/setup-forge.sh:*)", "Bash(python3:*)", "Bash(find:*)", "Bash(wc:*)", "AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent"]
 disable-model-invocation: "true"
 ---
@@ -17,17 +17,20 @@ You are now conducting a codebase-aware specification interview. Follow the inst
 
 ## MODE DETECTION (R-pre)
 
-Before R0, detect which pipeline this run uses. Three modes:
+Before R0, detect which pipeline this run uses. Four modes:
 
 | Mode | When | Pipeline |
 |---|---|---|
-| **`brownfield`** | existing codebase, flow-shaped request | V3: flow-mapper → flow-interviewer → flow-delta.json (plus spec.md for compatibility) |
-| **`greenfield`** | empty or near-empty target, flow-shaped request | V2 pipeline unchanged (end-state-first is correct when there is no upstream to honor) |
-| **`cosmetic`** | non-flow-shaped request (styling, copy, deps, docs, minor refactor) in any codebase | V2 pipeline, no flow mapping |
+| **`standard`** | existing codebase, any feature request. The default. | V2 pipeline, with the request traced through the code in R0 (see SURVEY RULES → Request trace) |
+| **`brownfield`** | existing codebase, ONE flow with one attachment point, and the spec will be built with Foundry | V3: flow-mapper → flow-interviewer → flow-delta.json (plus spec.md for compatibility). Opt-in only. |
+| **`greenfield`** | empty or near-empty target | V2 pipeline unchanged (end-state-first is correct when there is no upstream to honor) |
+| **`cosmetic`** | styling, copy, deps, docs, minor refactor with no behavioral change, in any codebase | V2 pipeline, no request trace |
+
+**Why brownfield is opt-in.** Its output that differs from the other modes is `flow-delta.json`, and only Foundry's V3 packet mode reads it; trowel and any other builder read `spec.md` alone. Its interview assumes one entrypoint and one chain of hops, which does not describe work made of several independent changes. Across seven recorded brownfield runs the user asked to skip the hop-by-hop walk in five, and six of the seven flow graphs filled to the node cap whatever the size of the scope. What those runs did gain, findings where the request assumed something the code does not do, comes from reading the code before the interview, and `standard` mode keeps that in R0.
 
 **Detection procedure:**
 
-1. If `--brownfield`, `--greenfield`, or `--cosmetic` flag was passed → use that mode verbatim. Skip auto-detection.
+1. If `--standard`, `--brownfield`, `--greenfield`, or `--cosmetic` flag was passed → use that mode verbatim. Skip auto-detection, but still run step 3.
 2. Otherwise, auto-detect:
    - Count relevant-language source files under target paths (Go `*.go`, TS/JS `*.ts|*.tsx|*.js|*.jsx`, Python `*.py`, Rust `*.rs`, excluding tests, vendored code, `node_modules/`).
      ```bash
@@ -37,13 +40,30 @@ Before R0, detect which pipeline this run uses. Three modes:
        | wc -l
      ```
    - If count ≤ 20 → default `greenfield`.
-   - Else → read the user's feature-name / initial prompt. If the request is flow-shaped (adds a new feature, new endpoint, new page, new data flow, new module) → default `brownfield`. If it is cosmetic (styling, copy edit, README update, dependency bump, minor refactor with no behavioral change) → default `cosmetic`.
-3. **Confirm with the user via AskUserQuestion** — always. Show the detected mode, the file count, and a one-line rationale. Options: `confirm` | `force-greenfield` | `force-brownfield` | `force-cosmetic` | `abort`.
-4. Record the chosen mode to `state.md` as `mode: brownfield|greenfield|cosmetic` before proceeding.
+   - Else → read the user's feature-name / initial prompt. If it is cosmetic (styling, copy edit, README update, dependency bump, minor refactor with no behavioral change) → default `cosmetic`. Otherwise → default `standard`.
+   - Auto-detection never picks `brownfield`. Offer it in step 4, and name it as the better fit only when both hold: the user has said the spec will be built with Foundry, and the request is one flow with one place it attaches to the existing code (one new endpoint, one new page and its data path). Several independent changes, or a build with trowel, are `standard`.
+3. **Check whether the work is already divided into units** (see PRE-DIVIDED WORK below). Do this before confirming the mode, because the answer can change how many specs this run writes.
+4. **Confirm with the user via AskUserQuestion** — always. Show the detected mode, the file count, and a one-line rationale. Options: `confirm` | `force-standard` | `force-brownfield` | `force-greenfield` | `force-cosmetic` | `abort`. Leave out the option that repeats the detected mode. On `force-brownfield`, say in the option's description what it costs: one or more flow-mapper runs (about 10 minutes and 200k subagent tokens each on a large scope) and a hop-by-hop interview, for a `flow-delta.json` that only Foundry reads.
+5. Record the chosen mode to `state.md` as `mode: standard|brownfield|greenfield|cosmetic` before proceeding.
 
-**If mode is `greenfield` or `cosmetic`:** follow the V2 pipeline documented below (R0 → R4) unchanged. Stop reading this section.
+**If mode is `standard`, `greenfield` or `cosmetic`:** follow the V2 pipeline documented below (R0 → R4). Skip §V3 BROWNFIELD OVERRIDES.
 
 **If mode is `brownfield`:** follow the V3 overrides in §V3 BROWNFIELD OVERRIDES below. The V2 phase sections remain as reference for the parts V3 does not override (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE are all shared).
+
+### PRE-DIVIDED WORK (R-pre step 3, every mode)
+
+Some requests arrive already divided: a change pack of cards, a set of tickets, a folder of per-feature briefs, each unit with its own description and its own done-when list. Read the `--context` file, and any directory or index file the request names, far enough to tell. The work is pre-divided when there are 3 or more units and each has its own acceptance or done-when lines. Also read what the source says about how the units are built: instructions such as "one card per run" or "each ticket is its own spec" are the author's answer and you report them.
+
+When the work is pre-divided, ask the user via `AskUserQuestion` before anything else is spent:
+
+- `one spec per unit` — the first option when the source says to build unit by unit, or when the units together would exceed about 40 requirements. This run specs one unit, the first in dependency order unless the user names another, and lists the rest in `state.md` and in its closing message for later runs. A unit that is already a complete spec (requirements with done-when lines a builder can check) needs no forge run: say so, and tell the user it can go straight to the builder.
+- `one spec per group` — the user names the groups (for example backend units and UI units); this run specs the first group and lists the rest for later runs.
+- `one combined spec` — one spec over every unit. State the expected size (units × their done-when lines) and that a builder may take it as one long sequential build.
+- `abort`
+
+Record the answer in the transcript and in `state.md` as `unit_plan:`.
+
+**Order is a requirement only when someone said so.** In a combined or grouped spec, write the dependencies between units exactly as the source and the user state them: "card 50 needs card 54" is a dependency; a list the source merely prints in some order is not. Never write "in that order" over a whole list because the units were listed, numbered, or walked through in that order during the interview. If the source demands a strict total order, quote the sentence and cite it. A builder reads a total order as "this cannot be split or run in parallel", so an order nobody asked for costs the user a slower and less reliable build.
 
 ## PHASE EXECUTION ORDER
 
@@ -116,6 +136,19 @@ If you classified the feature as MIGRATION, you have additional mandatory duties
 - Wait for all 4 to complete before proceeding to R1
 
 **If `--no-survey` was passed:** skip R0. Proceed directly to R2.
+
+**Request trace (mode `standard` only).** A survey that only describes the codebase misses the cases where the request assumes something the code does not do. So in `standard` mode, add the block below to the end of each of the 4 Explore prompts, with the user's request (the feature description, and the `--context` summary when there is one) filled in:
+
+```
+REQUEST TRACE. The user wants: <request>.
+Within your area, follow the code paths this request will touch, from where each starts (route, handler, command, job, page) to where it ends (query, write, render, external call). Read the code; do not infer from names. Then add a section "## Request vs code" to your file listing, each with file:line:
+- what the request, or a document it cites, assumes that the code does not do today (a field that never reaches the caller, a check that only runs on another path, a symbol that does not exist or has moved);
+- code the request would change that nothing calls or renders;
+- the existing function, type or component each part of the request should reuse or mirror.
+Write "none found" when a list is empty. Report only what you read in the code.
+```
+
+In R1, copy every "Request vs code" finding into `reality.md` under a heading of that name, with duplicates merged. In R2, each mismatch becomes a question to the user (what should the spec do about it) before the spec can be finalized; a mismatch is never settled silently in the spec. `cosmetic` and `greenfield` runs skip the request trace.
 
 ## RESEARCH RULES (R1.5)
 
@@ -292,7 +325,7 @@ The spec is the deliverable. Foundry builds it.
 
 ## V3 BROWNFIELD OVERRIDES
 
-Applies only when R-pre MODE DETECTION set `mode: brownfield`. These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as documented above.
+Applies only when R-pre MODE DETECTION set `mode: brownfield`, which happens only when the user passed `--brownfield` or picked `force-brownfield`. These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as documented above.
 
 **Why V3 exists, in one line:** end-state-first specs cause downstream teammates to fabricate plausible-sounding middle plumbing backward from the final feature. V3 replaces the end-state spec with a grounded flow graph plus a node-by-node confirmed delta — the attention anchor is the real system, not the imagined endpoint.
 
@@ -451,7 +484,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 
 **If the user asks to fast-forward (batch-confirm remaining hops):** offer a single `AskUserQuestion` showing all remaining proposed hops as one block, with options `confirm all` / `pick specific hops to review`. Log the override in `concerns.md` so we know they skipped node-by-node.
 
-**If you cannot reach the user** (e.g., non-interactive runtime — `claude --print` with no stdin, CI pipeline, stdin redirected from nowhere): abort R2 with an explicit error rather than making forced decisions. V3 brownfield requires interactivity. The error message should tell the user to re-run in an interactive session OR to use `--greenfield` / `--cosmetic` mode which don't require R2 interaction.
+**If you cannot reach the user** (e.g., non-interactive runtime — `claude --print` with no stdin, CI pipeline, stdin redirected from nowhere): abort R2 with an explicit error rather than making forced decisions. V3 brownfield requires interactivity. The error message should tell the user to re-run in an interactive session OR to use `--standard` / `--greenfield` / `--cosmetic` mode.
 
 **V2-specific R2 rules that still apply in brownfield:**
 - VERBATIM TRANSCRIPT: every question and answer goes to `transcript.md`. Format continues A-NNN / Q-NNN.
@@ -471,7 +504,7 @@ When the user says "done" / "finalize" in brownfield:
 1. Confirm `flow-delta.json` exists and passes validation (schema + well-formedness, per the rules in step 9 above).
 2. **Emit compatibility `spec.md`** — generated deterministically from the flow-delta:
    - `Problem Statement`: the user_intent_summary from the delta.
-   - `Scope → In Scope`: one bullet per packet's terminal_slice.
+   - `Scope → In Scope`: one bullet per packet's terminal_slice. `flow_position` numbers the hops for the interview and is not a build order: where the spec states ordering, state each packet's `depends_on` and nothing more, unless the user asked for a strict order in a cited answer (see PRE-DIVIDED WORK → "Order is a requirement only when someone said so").
    - `Requirements → Locked`: one LR-NNN per packet, quoting the packet's title, with `[from P<id>]` citation.
    - `File Change Map`: one row per packet (file + change_kind + consumes/produces summary).
    - `Observable Truths`: derived from the delta's terminal_slices (for Foundry's assayer, which still reads spec.md).
@@ -499,13 +532,13 @@ R4 VALIDATE runs unchanged. In brownfield it additionally checks:
 **What to do when things go wrong:**
 
 - **Flow-mapper fails to produce a graph** (returns error, empty, or `scope_exceeded: true`): STOP. Do NOT silently fall back to V2. Ask the user via `AskUserQuestion`:
-  - "Flow-mapper failed / exceeded scope. Options: (a) re-run flow-mapper with a narrower scope_hint, (b) re-run with a wider scope_hint, (c) switch this run to `--greenfield` mode (V2 pipeline), (d) abort."
+  - "Flow-mapper failed / exceeded scope. Options: (a) re-run flow-mapper with a narrower scope_hint, (b) re-run with a wider scope_hint, (c) switch this run to `standard` mode (V2 pipeline with the request trace), (d) abort."
   - Execute whichever the user picks. Log the reason in `concerns.md`.
 
 - **Flow graph is incomplete for the user's request** (interview step 3 reveals the request touches subsystems not in the graph): STOP R2. Ask the user via `AskUserQuestion`:
   - "Your request touches subsystems the flow graph doesn't cover (list them). Options: (a) re-run flow-mapper with a wider scope_hint to include those subsystems, (b) narrow the feature request to what's in the graph, (c) abort."
 
-- **User appears ambivalent or tired mid-interview** (short answers, "whatever you think", "just pick one"): STOP. Do NOT interpret ambivalence as consent. Tell the user: "Node-by-node confirmation requires your input — I cannot make this call for you. Options: (a) take a break and resume later with `/forge:resume`, (b) explicitly pick one of the options I offered, (c) switch to `--greenfield` mode where free-form spec is acceptable, (d) abort." The A-NNN transcript entry for that Q stays blank until the user actually picks.
+- **User appears ambivalent or tired mid-interview** (short answers, "whatever you think", "just pick one"): STOP. Do NOT interpret ambivalence as consent. Tell the user: "Node-by-node confirmation requires your input — I cannot make this call for you. Options: (a) take a break and resume later with `/forge:resume`, (b) explicitly pick one of the options I offered, (c) switch to `standard` mode where a free-form interview is acceptable, (d) abort." The A-NNN transcript entry for that Q stays blank until the user actually picks.
 
 - **Non-interactive runtime** (no stdin, `claude --print`, CI pipeline, subagent caller): abort R2 immediately with an explicit error. The error message lists the same options above. Brownfield V3 is interactive-only by design.
 
