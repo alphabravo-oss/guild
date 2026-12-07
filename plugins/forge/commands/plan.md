@@ -101,7 +101,7 @@ When the work is pre-divided, ask the user via `AskUserQuestion` before anything
 
 Record the answer in the transcript and in `state.md` as `unit_plan:`.
 
-**Order is a requirement only when someone said so.** In a combined or grouped spec, write the dependencies between units exactly as the source and the user state them: "card 50 needs card 54" is a dependency; a list the source merely prints in some order is not. Never write "in that order" over a whole list because the units were listed, numbered, or walked through in that order during the interview. If the source demands a strict total order, quote the sentence and cite it. A builder reads a total order as "this cannot be split or run in parallel", so an order nobody asked for costs the user a slower and less reliable build.
+**Order is a requirement only when someone said so.** The spec's `## Build Order` section holds only dependencies the user or a source document stated, each cited, or the one line "None — no build order was requested; the builder plans its own." Forge no longer writes implementation phases of its own. In a combined or grouped spec, write the dependencies between units exactly as the source and the user state them: "card 50 needs card 54" is a dependency; a list the source merely prints in some order is not. Never write "in that order" over a whole list because the units were listed, numbered, or walked through in that order during the interview. If the source demands a strict total order, quote the sentence and cite it. A builder reads a total order as "this cannot be split or run in parallel", so an order nobody asked for costs the user a slower and less reliable build.
 
 ## PHASE EXECUTION ORDER
 
@@ -306,7 +306,7 @@ When the user says "done", "finalize", "finished", or similar:
    - **Exit 0:** proceed to step 6.
    - **Exit 1:** read the numbered failures, fix the spec via Edit/Write on the canonical spec path, re-run the script. Loop until exit 0. This is a HARD STOP — the script is authoritative, your self-check is not.
 6. Write the JSON spec.
-7. Write the progress file with all phases marked [PENDING].
+7. Write the progress file with one line per user story marked [PENDING].
 8. Delete the state file.
 9. Do NOT delete transcript.md — it remains as the working artifact.
 10. Output `<promise>SPEC FORGED</promise>`.

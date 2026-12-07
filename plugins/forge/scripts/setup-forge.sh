@@ -1207,27 +1207,17 @@ These are verification targets for foundry's INSPECT/ASSAY phases. Each must be 
 
 ---
 
-## Implementation Phases
+## Build Order
 
-> **Every phase task carries a citation to either the requirement it implements or the transcript answer that motivates it.** Phases are Claude's sequencing — but the *content* of each task must trace to a requirement or a user answer.
+> **Write an order here only when someone asked for one.** A builder takes every ordering in a spec as binding: a chain of phases that each depend on the one before reads as "this cannot be split or run in parallel", and the whole spec is then built by one builder however large it is. Forge used to write three phases into every spec as its own sequencing. Do not: the builder plans the work from the requirements and the code, and does it better with the code in front of it.
 
-### Phase 1: Foundation
-- [ ] [Specific task] — implements [FR-NNN | US-NNN | GI-NNN]
-- [ ] [Specific task] — implements [FR-NNN]
-- **Verification:** `go build ./...` and `go test ./models/... ./services/...`
-- **Depends on:** nothing (foundation)
+List only dependencies the user stated in an answer, or a source document states, one per line, each naming what needs what and citing where it was said:
 
-### Phase 2: Core
-- [ ] [Specific task] — implements [US-NNN, FR-NNN]
-- [ ] [Specific task] — implements [FR-NNN]
-- **Verification:** `go test ./handlers/...`
-- **Depends on:** Phase 1
+- [US-002 | FR-007 | the migration] needs [US-001 | FR-003 | the new table] first [from A-NNN]
 
-### Phase 3: Integration & Polish
-- [ ] [Specific task] — implements [US-NNN]
-- [ ] [Specific task] — implements [OT-NNN verification]
-- **Verification:** `go test ./... -count=1` (full suite)
-- **Depends on:** Phase 2
+A list the user or a document merely presented in some order is not a dependency. When no order was stated, write this one line and nothing else:
+
+None — no build order was requested; the builder plans its own.
 
 ---
 
@@ -1279,7 +1269,7 @@ Key files, functions, and patterns from the survey that inform this spec:
 3. Every "Codebase Integration" section must reference REAL files with line numbers from the survey
 4. The File Change Map must list EVERY file that will be modified or created
 5. Observable Truths must be user-perspective, verifiable, and include error cases
-6. Implementation phases must reference specific files/functions with verification commands
+6. The Build Order section holds only dependencies someone stated, each cited; verification commands belong in Test Strategy
 7. Test strategy must reference actual test patterns and name specific test files to create
 8. Technical Design must show current state AND proposed changes (not just proposed)
 9. Error handling must follow the project's existing pattern (reference specific examples)
@@ -1598,7 +1588,7 @@ Before calling the script, you may run through the manual checks below as a sani
    - `## Technical Design` — every bullet under Data Model Changes, API Design, Architecture, Error Handling; every table row in New endpoints / Modified endpoints / Error cases
    - `## File Change Map` — every table row
    - `## Observable Truths` — every OT bullet
-   - `## Implementation Phases` — every phase task bullet (cites a requirement ID, which in turn cites the transcript)
+   - `## Build Order` — every dependency line (cites the answer or document that stated it); the one-line "None" form needs no citation
    - `## Codebase References` — every table row (survey citations allowed here)
 
    **For each offending line** (a line that should have a citation but doesn't) → FAIL: "Unsourced bullet: '{line text}' in section '{section}'. Every item in the spec must cite its transcript or survey source. Unsourced prose = hallucination. Either add a citation, delete the line, or ask the user a follow-up question to ground it."
@@ -1694,7 +1684,7 @@ When the user says "done", "finalize", "finished", or similar:
    - Exit 1: read the printed failures, fix the spec (use Edit/Write on SPEC_PATH), re-run the script. Loop until exit 0. Do NOT proceed until the script exits 0. Do NOT output `<promise>SPEC FORGED</promise>` on exit 1.
    - Exit 2: fix the invocation arguments.
 6. Write JSON spec to the JSON path.
-7. Write progress file with all phases marked [PENDING].
+7. Write progress file with one line per user story marked [PENDING].
 8. Delete the state file using Write with empty content.
 9. **Do NOT delete `transcript.md`.** The embedded appendix is a copy; the standalone transcript.md remains as a working artifact. Downstream debugging and future re-spawns of forge (`/forge:resume`) depend on its continued existence.
 10. Output `<promise>SPEC FORGED</promise>`.
@@ -1726,7 +1716,7 @@ Write the JSON spec with this structure:
   "functional_requirements": [{ "id": "FR-001", "description": "...", "maps_to": ["US-001"] }],
   "nonfunctional_requirements": [{ "id": "NFR-001", "description": "..." }],
   "observable_truths": [{ "id": "OT-001", "domain": "...", "statement": "..." }],
-  "implementation_phases": [{ "phase": 1, "name": "...", "tasks": ["..."], "verification": "..." }],
+  "build_order": [{ "item": "US-002", "needs_first": "US-001", "citation": "A-NNN" }],
   "codebase_references": ["file1.go", "file2.ts"]
 }
 ```
@@ -1910,19 +1900,9 @@ Per domain, min 5 each. User-perspective, verifiable.
 -->
 [To be filled during interview]
 
-## Implementation Phases
+## Build Order
 
-### Phase 1: Foundation
-- [ ] [Task with specific file references]
-- **Verification:** \`[command]\`
-
-### Phase 2: Core
-- [ ] [Task with specific file references]
-- **Verification:** \`[command]\`
-
-### Phase 3: Integration
-- [ ] [Task with specific file references]
-- **Verification:** \`[command]\`
+[Only dependencies the user or a source document stated; otherwise "None — no build order was requested; the builder plans its own."]
 
 ## Test Strategy
 [Reference actual test patterns from survey]
