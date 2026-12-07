@@ -15,42 +15,80 @@ Execute the setup script to initialize the research + interview session:
 
 You are now conducting a codebase-aware specification interview. Follow the instructions provided by the setup script exactly.
 
-## MODE DETECTION (R-pre)
+## RUN PLAN (R-pre)
 
-Before R0, detect which pipeline this run uses. Four modes:
+Before R0, decide which steps this run needs. There is no single mode to pick. Each step below is switched on or off by what a first look at the request and the code shows, and the result is the **run plan**. Where the run plan and the setup script's text disagree about whether a step runs, how many agents it uses, or what it covers, the run plan wins.
 
-| Mode | When | Pipeline |
+**Why steps and not modes.** The old modes (`standard`, `greenfield`, `cosmetic`) ran the same pipeline and differed by one switch, and they were picked from the wrong evidence: a count of every source file in the repository, with 20 as the line. A new service inside a large monorepo was never treated as new, a 15-file repository with real code lost its request trace, and a one-line copy change paid for a full survey and a research pass. "Greenfield" was also both a mode and a `spec_type`, which mean different things.
+
+### First look (you do this yourself, with Grep, Glob and Read; no agents)
+
+Keep it to a few minutes. Its only job is to make the five decisions below.
+
+1. **The request.** The feature name, the `--prompt` text and the `--context` file together.
+2. **Pre-divided work.** Run the PRE-DIVIDED WORK check below. Its answer can change how many specs this run writes, so it comes first.
+3. **The target.** The directories this request will touch. Take them from `--focus` when given, then from paths the request names, then by searching the code for the names the request uses (routes, commands, components, tables, config keys, error text) and taking the directories with hits. Note every name that has no hit: those are things the request adds. Count the source files in the target directories only, with the command below, never in the whole repository.
+   ```bash
+   find <target dirs> -type f \( -name "*.go" -o -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -name "*.py" -o -name "*.rs" \) \
+     -not -path "*/vendor/*" -not -path "*/node_modules/*" -not -path "*/target/*" -not -path "*/__pycache__/*" \
+     -not -name "*_test.go" -not -name "*.test.ts" -not -name "*.test.tsx" -not -name "*.spec.ts" \
+     | wc -l
+   ```
+4. **The spec type**, from the request, using the table in SPEC TYPE DETECTION below. It is decided here, before the survey, because it changes what the survey looks for. Write it to `state.md` as `spec_type:`.
+5. **Dependencies.** Whether the request names a library, service, protocol or external API, and whether the project's manifests (go.mod, package.json, pyproject.toml, Cargo.toml or equivalent) already declare it.
+
+### The five decisions
+
+| Step | Run it when | Otherwise |
 |---|---|---|
-| **`standard`** | existing codebase, any feature request. The default. | V2 pipeline, with the request traced through the code in R0 (see SURVEY RULES → Request trace) |
-| **`brownfield`** | existing codebase, ONE flow with one attachment point, and the spec will be built with Foundry | V3: flow-mapper → flow-interviewer → flow-delta.json (plus spec.md for compatibility). Opt-in only. |
-| **`greenfield`** | empty or near-empty target | V2 pipeline unchanged (end-state-first is correct when there is no upstream to honor) |
-| **`cosmetic`** | styling, copy, deps, docs, minor refactor with no behavioral change, in any codebase | V2 pipeline, no request trace |
+| **Survey (R0)** | The target holds code. Scope every survey agent to the target directories, not the repository. More than 20 source files in the target: the 4 Explore agents. 20 or fewer: one Explore agent that writes all four survey files. | The target is a new directory in an existing repository: one Explore agent reads the nearest sibling (the closest existing service, package or page of the same kind) for the conventions the new code must follow, and writes `survey/architecture.md` only. The repository is empty: skip R0, as `--no-survey` does. |
+| **Request trace (R0)** | At least one name from the request has a hit in the code, so the request changes or builds on something that exists. See SURVEY RULES → Request trace. | Nothing the request names exists yet, or the change is text only (copy, docs, a styling value, a version bump with no API change). |
+| **Research (R1.5)** | The request adds a dependency the manifests do not declare, upgrades one, or relies on an external API, a protocol, or library behaviour that differs between versions. Research those claims and nothing else. | Skip R1.5, and write one line under `## Research Findings` in `reality.md` saying it was skipped and why. This replaces the setup script's rule that R1.5 always runs with at least one researcher. |
+| **Interview depth (R2)** | Always runs. Start with the request-vs-code mismatches and the decisions the request leaves open, in that order. | When the first look and the survey leave three or fewer open decisions (typical of a text-only change or a narrow bug fix), ask those, confirm scope and acceptance in one question, and offer to finalize. Do not fill rounds with the general question progression. |
+| **Flow delta (V3 brownfield)** | Only when the user passed `--brownfield` or asks for it. Then follow §V3 BROWNFIELD OVERRIDES, which replaces R0 and R2. | Never chosen by the first look. Suggest it only when both hold: the user has said the spec will be built with Foundry, and the request is one flow with one place it attaches to the existing code. |
 
-**Why brownfield is opt-in.** Its output that differs from the other modes is `flow-delta.json`, and only Foundry's V3 packet mode reads it; trowel and any other builder read `spec.md` alone. Its interview assumes one entrypoint and one chain of hops, which does not describe work made of several independent changes. Across seven recorded brownfield runs the user asked to skip the hop-by-hop walk in five, and six of the seven flow graphs filled to the node cap whatever the size of the scope. What those runs did gain, findings where the request assumed something the code does not do, comes from reading the code before the interview, and `standard` mode keeps that in R0.
+R1 SYNTHESIZE runs whenever a survey ran. R1.75, R3, R3.5 and R4 always run.
 
-**Detection procedure:**
+**The spec type shapes the survey.** Add one of these lines to each survey prompt:
 
-1. If `--standard`, `--brownfield`, `--greenfield`, or `--cosmetic` flag was passed → use that mode verbatim. Skip auto-detection, but still run step 3.
-2. Otherwise, auto-detect:
-   - Count relevant-language source files under target paths (Go `*.go`, TS/JS `*.ts|*.tsx|*.js|*.jsx`, Python `*.py`, Rust `*.rs`, excluding tests, vendored code, `node_modules/`).
-     ```bash
-     find "${PROJECT_ROOT}" -type f \( -name "*.go" -o -name "*.ts" -o -name "*.tsx" -o -name "*.js" -o -name "*.jsx" -o -name "*.py" -o -name "*.rs" \) \
-       -not -path "*/vendor/*" -not -path "*/node_modules/*" -not -path "*/target/*" -not -path "*/__pycache__/*" \
-       -not -name "*_test.go" -not -name "*.test.ts" -not -name "*.test.tsx" -not -name "*.spec.ts" \
-       | wc -l
-     ```
-   - If count ≤ 20 → default `greenfield`.
-   - Else → read the user's feature-name / initial prompt. If it is cosmetic (styling, copy edit, README update, dependency bump, minor refactor with no behavioral change) → default `cosmetic`. Otherwise → default `standard`.
-   - Auto-detection never picks `brownfield`. Offer it in step 4, and name it as the better fit only when both hold: the user has said the spec will be built with Foundry, and the request is one flow with one place it attaches to the existing code (one new endpoint, one new page and its data path). Several independent changes, or a build with trowel, are `standard`.
-3. **Check whether the work is already divided into units** (see PRE-DIVIDED WORK below). Do this before confirming the mode, because the answer can change how many specs this run writes.
-4. **Confirm with the user via AskUserQuestion** — always. Show the detected mode, the file count, and a one-line rationale. Options: `confirm` | `force-standard` | `force-brownfield` | `force-greenfield` | `force-cosmetic` | `abort`. Leave out the option that repeats the detected mode. On `force-brownfield`, say in the option's description what it costs: one or more flow-mapper runs (about 10 minutes and 200k subagent tokens each on a large scope) and a hop-by-hop interview, for a `flow-delta.json` that only Foundry reads.
-5. Record the chosen mode to `state.md` as `mode: standard|brownfield|greenfield|cosmetic` before proceeding.
+- `BUG_FIX`: "Find where the reported behaviour happens. Report what the code does on that path today, with file:line, and which existing test covers the path or should have."
+- `MIGRATION`: "List every source artifact that must be ported (grep for them; give the command you used), as the candidate source inventory."
+- `REFACTOR`: "For every symbol to be moved or reshaped, list its callers and its tests, and the public surface that must not change."
+- `GREENFIELD`: "Report where the new work attaches to existing code, and the nearest existing code of the same kind to mirror."
 
-**If mode is `standard`, `greenfield` or `cosmetic`:** follow the V2 pipeline documented below (R0 → R4). Skip §V3 BROWNFIELD OVERRIDES.
+**Why the flow delta is opt-in.** `flow-delta.json` is the one output only brownfield produces, and only Foundry's V3 packet mode reads it; trowel and any other builder read `spec.md` alone. Its interview assumes one entrypoint and one chain of hops, which does not describe work made of several independent changes. Across seven recorded brownfield runs the user asked to skip the hop-by-hop walk in five, and six of the seven flow graphs filled to the node cap whatever the size of the scope. What those runs did gain, findings where the request assumed something the code does not do, comes from reading the code before the interview, and the request trace keeps that.
 
-**If mode is `brownfield`:** follow the V3 overrides in §V3 BROWNFIELD OVERRIDES below. The V2 phase sections remain as reference for the parts V3 does not override (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE are all shared).
+### Flags fix steps; the first look decides the rest
 
-### PRE-DIVIDED WORK (R-pre step 3, every mode)
+| Flag | Fixes |
+|---|---|
+| `--standard` | Survey and request trace on. |
+| `--greenfield` | Request trace off. The survey reads only for conventions. |
+| `--cosmetic` | Request trace off, research off, short interview. |
+| `--brownfield` | Flow delta on (V3). |
+| `--no-survey` | Survey, request trace and research off. |
+
+When a flag contradicts the first look (`--cosmetic` on a request that changes behaviour, `--greenfield` on a request that names code which exists), keep the flag and ask the question below.
+
+### Show the plan, and ask only when it matters
+
+Write the run plan to `{survey_dir}/run-plan.md` and to `state.md` under `run_plan:`, and print it in your response as one short block: the target directories and their file count, the spec type, and each of the five steps as run or skip with its reason in a few words. For a brownfield run also write `mode: brownfield` to `state.md`.
+
+Then go on to the first step that runs, without a question, unless one of these holds. If one does, ask once via `AskUserQuestion` with the plan in the question and the options `go` | `change a step` | `abort`:
+
+- the target is unclear: no name in the request has a hit and no path was given, or the hits fall in more than three unrelated areas;
+- two spec types fit the request;
+- the work is pre-divided (that question is the one in PRE-DIVIDED WORK);
+- the plan is expensive: a survey over more than about 2,000 source files, or a brownfield run. For brownfield, state the cost: one or more flow-mapper runs (about 10 minutes and 200k subagent tokens each on a large scope) and a hop-by-hop interview, for a `flow-delta.json` that only Foundry reads;
+- a flag contradicts the first look.
+
+A plan that turns out wrong is corrected when the evidence arrives, not defended: if the survey shows the change is not text only, or the interview brings in a dependency nobody named, run the skipped step then and add a line to `run-plan.md` saying what changed and why.
+
+**If the flow delta is off:** follow the pipeline documented below (R0 → R4) with the steps the run plan switched on. Skip §V3 BROWNFIELD OVERRIDES.
+
+**If the flow delta is on:** follow the V3 overrides in §V3 BROWNFIELD OVERRIDES below. The other phase sections remain as reference for the parts V3 does not override (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE are all shared).
+
+### PRE-DIVIDED WORK (first look step 2, every run)
 
 Some requests arrive already divided: a change pack of cards, a set of tickets, a folder of per-feature briefs, each unit with its own description and its own done-when list. Read the `--context` file, and any directory or index file the request names, far enough to tell. The work is pre-divided when there are 3 or more units and each has its own acceptance or done-when lines. Also read what the source says about how the units are built: instructions such as "one card per run" or "each ticket is its own spec" are the author's answer and you report them.
 
@@ -67,9 +105,10 @@ Record the answer in the transcript and in `state.md` as `unit_plan:`.
 
 ## PHASE EXECUTION ORDER
 
-1. **R0: SURVEY** — 4 Explore agents research the codebase (architecture, data, surface, infra) in parallel in a single message (unless --no-survey)
+0. **R-pre: RUN PLAN** — A first look at the request and its target code decides which of the phases below run and over what (see RUN PLAN above)
+1. **R0: SURVEY** — Explore agents research the target directories (architecture, data, surface, infra) in parallel in a single message, when the run plan switches the survey on
 2. **R1: SYNTHESIZE** — Read all survey files, write the reality document
-3. **R1.5: RESEARCH** — Targeted online research grounded in what the survey found. Covers both (a) stale-knowledge invalidation for library versions/APIs claimed in reality.md AND (b) ecosystem orientation — common shapes and gotchas for the feature category the interviewer should know about.
+3. **R1.5: RESEARCH** — When the run plan switches research on: targeted online research grounded in what the survey found. Covers both (a) stale-knowledge invalidation for library versions/APIs claimed in reality.md AND (b) ecosystem orientation — common shapes and gotchas for the feature category the interviewer should know about.
 4. **R1.75: IMPLICIT-FACT EXTRACTION** — Walk the closed vocabulary (DEPLOYMENT, SCALE, RUNTIME, FRAMEWORK_VERSION, SECURITY, NETWORK, OTHER) and emit a gap-list. Auto-discover environmental facts from reality.md as `## A-AUTO-NNN [IMPLICIT_FACT:CATEGORY]` entries with `[from <source>]` citations; ask the user only the gaps via AskUserQuestion. Under `--no-survey`, ask the full closed vocabulary as a single batched AskUserQuestion at the start of R2. Every implicit fact lands in transcript.md before R2 free-form opens, so downstream Foundry agents (especially INTENT-01 in Phase 8) have citation anchors for constraints the user assumed but never explicitly stated.
 5. **R2: INTERVIEW** — Multi-round adaptive interview grounded in codebase + research findings, with **spec_type detection and migration source enumeration**. R2 rule #10 requires that any environmental fact volunteered during free-form is also tagged `[IMPLICIT_FACT:CATEGORY]` in the transcript heading immediately after AskUserQuestion returns.
 6. **R3: SPEC** — Generate foundry-ready specification when user says "done". R3 now emits typed tables: populate `## Global Invariants` (5-column table with GI-NNN rows from `[ARCH_INVARIANT]`-tagged answers), `## State Transitions` (6-column ST-NNN table or sentinel row), and `## Contracts` (6-column CT-NNN table or sentinel row). See FINALIZATION SEQUENCE step 2.5 for typed-table synthesis discipline. Phase 6 PROBE-01, Phase 7 TEST-01, and Phase 8 INTENT-01 grep these typed tables as their citation surface — Locked-only `[from A-NNN]` citations preserve the structural anchor.
@@ -83,9 +122,9 @@ Record the answer in the transcript and in `state.md` as `unit_plan:`.
 
 All three feed the R2 interviewer. Different jobs, different timing, different depth. R0 is structural (codebase shape), R1.5 is ecosystem (library/feature-category currency), R1.75 is environmental (the deployment/scale/security/runtime context the user takes for granted).
 
-## SPEC TYPE DETECTION (R2) — MANDATORY
+## SPEC TYPE DETECTION (R-pre first look) — MANDATORY
 
-During R2 INTERVIEW, you MUST classify this feature as one of four types and record the type in `state.md` and in the final `spec.md` frontmatter:
+During the R-pre first look, before any survey agent is spawned, you MUST classify this feature as one of four types and record the type in `state.md` and in the final `spec.md` frontmatter:
 
 | Type | When | Examples |
 |---|---|---|
@@ -100,7 +139,7 @@ During R2 INTERVIEW, you MUST classify this feature as one of four types and rec
 - REFACTOR: "extract", "split", "consolidate", "restructure", "reorganize", "clean up"
 - GREENFIELD: default if none of the above apply
 
-Ask an explicit classification question using AskUserQuestion if the type isn't obvious from the initial prompt.
+Ask an explicit classification question using AskUserQuestion when two types fit the request (it is one of the reasons the run plan is put to the user). If an interview answer later shows the type was wrong, correct `state.md` and say so. The setup script's R2 text calls classification the "mandatory first step" of the interview; on a run with a run plan it has already happened, so in R2 only confirm it when an answer casts doubt on it.
 
 ## MIGRATION MODE ENFORCEMENT (R2) — IF spec_type is MIGRATION
 
@@ -130,14 +169,15 @@ If you classified the feature as MIGRATION, you have additional mandatory duties
 6. **In R3 SPEC output**, include the full `source_inventory` and `destination_naming_rule` as top-level fields in both the markdown spec and the JSON spec. Foundry's decompose will read these to populate each casting's `coverage_list`.
 
 ## SURVEY RULES (R0)
-- Spawn the 4 Explore agents in a SINGLE message (parallel execution)
+- The run plan (R-pre) says whether the survey runs, with how many agents, and over which directories. Give every survey agent the target directories as its scope and the spec-type line from the run plan.
+- When the plan calls for the 4 Explore agents, spawn them in a SINGLE message (parallel execution)
 - Use `subagent_type: "Explore"` for each
 - Each agent writes to the survey directory specified in SESSION INFORMATION
-- Wait for all 4 to complete before proceeding to R1
+- Wait for every survey agent to complete before proceeding to R1. R1 reads whichever survey files exist
 
-**If `--no-survey` was passed:** skip R0. Proceed directly to R2.
+**If `--no-survey` was passed, or the run plan skips the survey:** skip R0 and R1. Go to the next step the run plan switched on.
 
-**Request trace (mode `standard` only).** A survey that only describes the codebase misses the cases where the request assumes something the code does not do. So in `standard` mode, add the block below to the end of each of the 4 Explore prompts, with the user's request (the feature description, and the `--context` summary when there is one) filled in:
+**Request trace (when the run plan switches it on).** A survey that only describes the codebase misses the cases where the request assumes something the code does not do. So add the block below to the end of each survey prompt, with the user's request (the feature description, and the `--context` summary when there is one) filled in:
 
 ```
 REQUEST TRACE. The user wants: <request>.
@@ -148,7 +188,7 @@ Within your area, follow the code paths this request will touch, from where each
 Write "none found" when a list is empty. Report only what you read in the code.
 ```
 
-In R1, copy every "Request vs code" finding into `reality.md` under a heading of that name, with duplicates merged. In R2, each mismatch becomes a question to the user (what should the spec do about it) before the spec can be finalized; a mismatch is never settled silently in the spec. `cosmetic` and `greenfield` runs skip the request trace.
+In R1, copy every "Request vs code" finding into `reality.md` under a heading of that name, with duplicates merged. In R2, each mismatch becomes a question to the user (what should the spec do about it) before the spec can be finalized; a mismatch is never settled silently in the spec. A run whose plan switched the trace off skips this.
 
 ## RESEARCH RULES (R1.5)
 
@@ -325,7 +365,7 @@ The spec is the deliverable. Foundry builds it.
 
 ## V3 BROWNFIELD OVERRIDES
 
-Applies only when R-pre MODE DETECTION set `mode: brownfield`, which happens only when the user passed `--brownfield` or picked `force-brownfield`. These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as documented above.
+Applies only when the R-pre run plan switched the flow delta on, which happens only when the user passed `--brownfield` or asked for it. These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as documented above.
 
 **Why V3 exists, in one line:** end-state-first specs cause downstream teammates to fabricate plausible-sounding middle plumbing backward from the final feature. V3 replaces the end-state spec with a grounded flow graph plus a node-by-node confirmed delta — the attention anchor is the real system, not the imagined endpoint.
 
@@ -484,7 +524,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 
 **If the user asks to fast-forward (batch-confirm remaining hops):** offer a single `AskUserQuestion` showing all remaining proposed hops as one block, with options `confirm all` / `pick specific hops to review`. Log the override in `concerns.md` so we know they skipped node-by-node.
 
-**If you cannot reach the user** (e.g., non-interactive runtime — `claude --print` with no stdin, CI pipeline, stdin redirected from nowhere): abort R2 with an explicit error rather than making forced decisions. V3 brownfield requires interactivity. The error message should tell the user to re-run in an interactive session OR to use `--standard` / `--greenfield` / `--cosmetic` mode.
+**If you cannot reach the user** (e.g., non-interactive runtime — `claude --print` with no stdin, CI pipeline, stdin redirected from nowhere): abort R2 with an explicit error rather than making forced decisions. V3 brownfield requires interactivity. The error message should tell the user to re-run in an interactive session OR to run without `--brownfield`.
 
 **V2-specific R2 rules that still apply in brownfield:**
 - VERBATIM TRANSCRIPT: every question and answer goes to `transcript.md`. Format continues A-NNN / Q-NNN.
@@ -532,13 +572,13 @@ R4 VALIDATE runs unchanged. In brownfield it additionally checks:
 **What to do when things go wrong:**
 
 - **Flow-mapper fails to produce a graph** (returns error, empty, or `scope_exceeded: true`): STOP. Do NOT silently fall back to V2. Ask the user via `AskUserQuestion`:
-  - "Flow-mapper failed / exceeded scope. Options: (a) re-run flow-mapper with a narrower scope_hint, (b) re-run with a wider scope_hint, (c) switch this run to `standard` mode (V2 pipeline with the request trace), (d) abort."
+  - "Flow-mapper failed / exceeded scope. Options: (a) re-run flow-mapper with a narrower scope_hint, (b) re-run with a wider scope_hint, (c) turn the flow delta off and continue with the run plan's other steps (survey with the request trace, then a free-form interview), (d) abort."
   - Execute whichever the user picks. Log the reason in `concerns.md`.
 
 - **Flow graph is incomplete for the user's request** (interview step 3 reveals the request touches subsystems not in the graph): STOP R2. Ask the user via `AskUserQuestion`:
   - "Your request touches subsystems the flow graph doesn't cover (list them). Options: (a) re-run flow-mapper with a wider scope_hint to include those subsystems, (b) narrow the feature request to what's in the graph, (c) abort."
 
-- **User appears ambivalent or tired mid-interview** (short answers, "whatever you think", "just pick one"): STOP. Do NOT interpret ambivalence as consent. Tell the user: "Node-by-node confirmation requires your input — I cannot make this call for you. Options: (a) take a break and resume later with `/forge:resume`, (b) explicitly pick one of the options I offered, (c) switch to `standard` mode where a free-form interview is acceptable, (d) abort." The A-NNN transcript entry for that Q stays blank until the user actually picks.
+- **User appears ambivalent or tired mid-interview** (short answers, "whatever you think", "just pick one"): STOP. Do NOT interpret ambivalence as consent. Tell the user: "Node-by-node confirmation requires your input — I cannot make this call for you. Options: (a) take a break and resume later with `/forge:resume`, (b) explicitly pick one of the options I offered, (c) turn the flow delta off and continue with a free-form interview, (d) abort." The A-NNN transcript entry for that Q stays blank until the user actually picks.
 
 - **Non-interactive runtime** (no stdin, `claude --print`, CI pipeline, subagent caller): abort R2 immediately with an explicit error. The error message lists the same options above. Brownfield V3 is interactive-only by design.
 

@@ -35,13 +35,13 @@ OPTIONS:
   --context <file>      Initial context file (PRD, requirements, spec to refine, etc.)
   --output-dir <dir>    Output directory for specs (default: forge-specs)
   --max-questions <n>   Maximum question rounds (default: unlimited)
-  --no-survey           Skip codebase survey (for greenfield/empty projects)
+  --no-survey           Skip codebase survey, request trace and research (for empty projects)
   --first-principles    Challenge assumptions before detailed spec gathering
   --focus <dirs>        Comma-separated directories to focus survey on (e.g., src/auth,src/api)
-  --standard            Force standard mode: V2 pipeline with the request traced through the code (the default for an existing codebase)
-  --brownfield          Force V3 brownfield mode: flow graph and hop-by-hop interview, for a single-flow feature built with Foundry
-  --greenfield          Force V2 greenfield mode (skips mode auto-detection)
-  --cosmetic            Force cosmetic mode (skips mode auto-detection)
+  --standard            Fix the survey and the request trace on
+  --brownfield          Turn the flow delta on (V3): flow graph and hop-by-hop interview, for a single-flow feature built with Foundry
+  --greenfield          Fix the request trace off; the survey reads only for conventions
+  --cosmetic            Fix the request trace and research off, with a short interview
   -h, --help            Show this help
 
   Any other option starting with '-' is refused with a non-zero exit rather
@@ -115,8 +115,8 @@ HELP_EOF
       ;;
     --standard|--brownfield|--greenfield|--cosmetic)
       # Mode-selection flags, documented in commands/plan.md's argument-hint.
-      # The interview reads the mode from the invocation itself (plan.md step 1
-      # "use that mode verbatim"); the script's only job is to CONSUME them so
+      # The interview reads them from the invocation itself (plan.md RUN PLAN,
+      # "Flags fix steps"); the script's only job is to CONSUME them so
       # they never reach the positional accumulator below. Before this arm
       # existed they fell through to *) and were appended to FEATURE_NAME,
       # corrupting FEATURE_SLUG (e.g. "my-feature-greenfield").
@@ -225,7 +225,7 @@ You are conducting a codebase-aware specification interview. Unlike a standard i
 
 ## PHASE R0: SURVEY — Codebase Research
 
-Before asking the user a single question, spawn 4 parallel Explore agents to survey the existing repo. **All 4 agents are spawned in a SINGLE message.** Use the Agent tool with \`subagent_type: "Explore"\` for each. Wait for all 4 to complete before proceeding to R1.
+Before asking the user a single question, survey the existing code. The run plan in the command's RUN PLAN (R-pre) section decides whether this phase runs, over which directories, and with how many agents; where it says nothing, spawn 4 parallel Explore agents to survey the existing repo. **All 4 agents are spawned in a SINGLE message.** Use the Agent tool with \`subagent_type: "Explore"\` for each. Wait for all 4 to complete before proceeding to R1.
 
 Ecosystem orientation (common shapes, gotchas for the feature category) happens later in R1.5 RESEARCH, grounded in what the survey actually found.
 $SCOPE_GUIDANCE
@@ -440,7 +440,7 @@ Examples:
 - Reality.md says "uses client-go v0.29 for Kubernetes API" → research: current stable version? Deprecated APIs since 0.29? What shape does a listing page for Deployments typically take?
 - Feature requires a library not yet in the codebase → research: what's the current recommended option, and what are the pitfalls?
 
-**R1.5 always runs** when survey ran (i.e., when --no-survey was NOT passed). Even if reality.md has no verifiable library claims, spawn at least 1 researcher covering ecosystem orientation for the feature category — the R2 interviewer needs outside-in context. The only skip path is the --no-survey branch below.
+**R1.5 runs when the run plan (the command's RUN PLAN section) switches research on.** With no run plan, it runs when survey ran (i.e., when --no-survey was NOT passed). Even if reality.md has no verifiable library claims, spawn at least 1 researcher covering ecosystem orientation for the feature category — the R2 interviewer needs outside-in context. The only skip path is the --no-survey branch below.
 
 ### Procedure
 
@@ -471,7 +471,7 @@ Examples:
 
 - **Never** research generic topics ("what is htmx?"). Always verify a specific claim OR orient against a specific feature category.
 - **Never** spawn more than 4 researchers per session. If there are more than 4 candidate domains, pick the highest-risk ones + keep the ecosystem-orientation slot.
-- **Never** skip R1.5 when survey ran. The minimum is 1 ecosystem-orientation researcher. Only --no-survey skips R1.5.
+- Skip R1.5 only when the run plan switched research off or --no-survey was passed. When it runs, research the claims the run plan named; add the ecosystem-orientation researcher when the feature category is new to this codebase.
 - **Carry confidence forward.** If a researcher returns LOW confidence, the interviewer must ask the user to decide rather than assuming.
 - **Conflicts go to the user.** If research contradicts something the user said in the initial prompt, surface it in R2 INTERVIEW as an explicit question: "You mentioned X but research shows Y — which way?"
 
@@ -594,9 +594,9 @@ cat >> "$PROMPT_FILE" << 'INTERVIEW_PROMPT_EOF'
 
 You are now conducting a comprehensive specification interview. Multi-round, adaptive, progressive — and every question is grounded in your codebase research.
 
-### SPEC TYPE CLASSIFICATION (mandatory first step)
+### SPEC TYPE CLASSIFICATION (mandatory)
 
-Before diving into requirements, classify this feature into one of four types. This classification drives downstream Foundry behavior:
+The run plan classified this feature before the survey (the command's SPEC TYPE DETECTION section); read `spec_type` from state.md and confirm it only if an answer casts doubt on it. If state.md has no `spec_type` yet, classify now, before diving into requirements, into one of four types. This classification drives downstream Foundry behavior:
 
 | Type | Meaning |
 |---|---|
@@ -1799,7 +1799,7 @@ phase: "R0_SURVEY"
 iteration: 1
 max_iterations: $MAX_QUESTIONS
 started_at: "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-spec_type: ""  # Set in R2 INTERVIEW: GREENFIELD, MIGRATION, BUG_FIX, REFACTOR
+spec_type: ""  # Set in the R-pre first look: GREENFIELD, MIGRATION, BUG_FIX, REFACTOR
 entrypoint_node_id: ""  # Set in R2 INTERVIEW (brownfield only): flow-graph node ID where new work attaches, user-confirmed in plan.md §R2 step 3
 entrypoint_anchor: ""  # Set in R2 INTERVIEW (brownfield only): file:line of the confirmed entrypoint node's anchor
 feature_name: "$FEATURE_NAME"
