@@ -99,6 +99,10 @@ def test_parked_items_reach_the_report_though_no_later_fixer_saw_them(run):
     j(root, "report", "--run", name)
     calls = {x["item"]: x for x in __import__("json").loads((rdir / "report.json").read_text())["needs_call"]}
     assert calls["G-001"]["parked_in"] == 2 and calls["G-001"]["note"] == "needs the Harbor administrator"
+    md = (rdir / "report.md").read_text()
+    assert f"**Next:**" in md and f"--after {name}" in md and "/forge:amend" not in md  # not a forge spec: no transcript beside it
+    (rdir / "transcript.md").write_text("## A-001\nx\n")
+    assert f"`/forge:amend {name}`" in j(root, "report", "--run", name)["next"]
     assert calls[v2["failures"][0]["id"]]["parked_in"] == 2 and "G-002" not in calls
 
 

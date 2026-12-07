@@ -37,6 +37,8 @@ agents and no MCP server.
 
 - `--max-rounds N`: fix rounds before what remains goes to the report (default 2; 0 reports without fixing).
 - `--max-agents N`: a hard cap on agent calls for the run (default 60); the report still runs when it is reached.
+- `--after RUN`: a new build on top of a finished run's code (after the spec changed, or for more fix rounds). It keeps that
+  run's base commit, so a check the earlier run left failing still counts as a failure. Be on the branch that has its work.
 - `--resume RUN`: continue a stopped run from its last completed step (on its `trowel/<run>` branch).
 
 The reasons for each step are in the plugin's README.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """trowel's code steps, one command each. Every command prints one JSON line.
 
-    trowel args        SPEC [--max-rounds N] [--max-agents N] [--resume RUN]
+    trowel args        SPEC [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN]
     trowel init        --spec PATH --run NAME [--max-rounds N] [--max-agents N] [--no-branch]
     trowel preflight   --run NAME [--command CMD [--cwd DIR] [--need CMD ...] | --none]
     trowel plan        --run NAME
@@ -60,16 +60,21 @@ def run_name(spec: str) -> str:
 def cmd_args(root: Path, a) -> dict:
     """/trowel:build's arguments, parsed by code, with the roots and run name the workflow needs."""
     if not a.spec and not a.resume:
-        return {"ok": False, "stop": "usage: /trowel:build <spec> [--max-rounds N] [--max-agents N] [--resume RUN]"}
+        return {"ok": False, "stop": "usage: /trowel:build <spec> [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN]"}
     if a.max_rounds < 0:
         return {"ok": False, "stop": "--max-rounds must be 0 or more"}
     if a.max_agents < 4:
         return {"ok": False, "stop": "--max-agents must be at least 4 (init, build, verify and report)"}
     if a.spec and not a.resume and not ((root / a.spec).is_file() or Path(a.spec).is_file()):
         return {"ok": False, "stop": f"no spec at {a.spec}"}
+    if a.after and a.resume:
+        return {"ok": False, "stop": "--after starts a new run on top of a finished one; --resume continues a stopped one. Give one of them"}
+    if a.after and not (run_dir(root, a.after) / "state.json").is_file():
+        return {"ok": False, "stop": f"--after {a.after}: no such run under {ARCHIVE}/"}
     return {"ok": True, "stop": "", "args": {
         "plugin_root": str(Path(__file__).resolve().parents[1]), "project_root": str(root), "spec": a.spec or "",
-        "run": a.resume or run_name(str((root / a.spec).resolve())), "max_rounds": a.max_rounds, "max_agents": a.max_agents, "resume": a.resume}}
+        "run": a.resume or run_name(str((root / a.spec).resolve())), "max_rounds": a.max_rounds, "max_agents": a.max_agents, "resume": a.resume,
+        "after": a.after}}
 
 
 def _plan_summary(state: dict, rdir: Path) -> dict | None:
@@ -110,7 +115,18 @@ def cmd_init(root: Path, a) -> dict:
         return {"ok": False, "stop": f"run {a.run} already exists; continue it with --resume {a.run}"}
     rdir.mkdir(parents=True, exist_ok=True)
     (root / ARCHIVE / ".gitignore").write_text("*\n", encoding="utf-8")
-    base = head(root)
+    start = base = head(root)
+    if a.after:
+        # A build on top of an earlier run's code keeps that run's base: its checks compare with the code from before
+        # any of the work, so a failure the earlier run left is still a new failure, and the spec check reads the whole change.
+        earlier = (read_json(run_dir(root, a.after) / "state.json", {}) or {}).get("base_commit")
+        if not earlier:
+            return {"ok": False, "stop": f"--after {a.after}: no such run, or it never recorded its base commit"}
+        if git(root, "merge-base", "--is-ancestor", earlier, "HEAD").returncode != 0:
+            return {"ok": False, "stop": f"--after {a.after}: that run was built from {earlier[:10]}, which is not in the history of this checkout "
+                                           "(its branch was rebased, or you are on another branch). Check out the branch that has its work, "
+                                           "or start without --after to measure from here"}
+        base = earlier
     branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if not a.no_branch:
         r = git(root, "checkout", "-q", "-b", f"trowel/{a.run}")
@@ -142,6 +158,7 @@ def cmd_init(root: Path, a) -> dict:
         warnings.append(f"{len(untracked)} untracked files are left alone: {', '.join(untracked[:8])}")
     with update_state(rdir) as st:
         st.update({"run": a.run, "root": str(root), "spec": str(spec), "spec_sha": index["sha256"], "base_commit": base,
+                   "start_commit": start, "after": a.after or "",
                    "branch": branch, "max_rounds": a.max_rounds, "max_agents": a.max_agents, "commands": commands,
                    "measure": size, "integration_asked": found["asked"], "integration": found["found"],
                    "untracked_at_start": untracked, "refs_at_start": branch_and_tag_refs(root), "concerns": list(warnings), "resumes": 0})
@@ -307,12 +324,14 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--max-rounds", type=int, default=2)
     s.add_argument("--max-agents", type=int, default=60)
     s.add_argument("--resume", default="")
+    s.add_argument("--after", default="")
     s = sub.add_parser("init")
     s.add_argument("--spec", required=True)
     s.add_argument("--run", required=True)
     s.add_argument("--max-rounds", type=int, default=2)
     s.add_argument("--max-agents", type=int, default=60)
     s.add_argument("--no-branch", action="store_true")
+    s.add_argument("--after", default="")
     s = sub.add_parser("index")
     s.add_argument("--spec", required=True)
     for name in ("resume", "integration", "checks", "report", "plan"):

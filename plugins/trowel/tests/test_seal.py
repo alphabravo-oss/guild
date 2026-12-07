@@ -27,6 +27,16 @@ def test_edited_spec_breaks_its_seal(tmp_path, monkeypatch):
     assert r["status"] == "broken" and "changed after drew sealed it" in r["message"]
 
 
+def test_forge_seal_holds_and_drew_is_not_asked(tmp_path, monkeypatch):
+    monkeypatch.setenv("TROWEL_DREW_VERIFIER", "/bin/false")  # would refuse anything it was asked about
+    digest = seal.spec_sha256(BODY.format(seal=""))
+    p = _write(tmp_path, f"sealed_by: forge validate-spec.py sha256:{digest}\n")
+    assert seal.check(p)["status"] == "sealed"
+    p.write_text(p.read_text() + "- FR-2: added by hand\n")
+    r = seal.check(p)
+    assert r["status"] == "broken" and "changed after forge sealed it" in r["message"] and "--seal" in r["message"]
+
+
 def test_malformed_seal_is_broken(tmp_path, monkeypatch):
     monkeypatch.setenv("TROWEL_DREW_VERIFIER", "none")
     assert seal.check(_write(tmp_path, "sealed_by: hand\n"))["status"] == "broken"

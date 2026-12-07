@@ -139,12 +139,29 @@ def build(root: Path, rdir: Path) -> dict:
             "manual_steps": index.get("manual_steps") or "",
             "concerns": (state.get("concerns") or []) + [x for c in (state.get("agent_calls") or {}).values()
                                                          for x in c.get("concerns") or []]}
+    data["next"] = _next(data, (rdir / "transcript.md").is_file())
     write_json(rdir / "report.json", data)
     (rdir / "report.md").write_text(_markdown(data), encoding="utf-8")
     return {"report": str(rdir / "report.md"), "counts": counts,
             "fixed": sum(1 for g in gaps.values() if g["status"] == "fixed"),
             "open_gaps": sum(1 for g in gaps.values() if g["status"] != "fixed"),
-            "failures": len(data["failures"]), "total": total, "agents": data["agents"]}
+            "failures": len(data["failures"]), "total": total, "agents": data["agents"], "next": data["next"]}
+
+
+def _next(d: dict, forge_spec: bool) -> str:
+    """What to run next when the build left something, as one line a person can act on; "" when nothing is left."""
+    c = d["counts"]
+    if not (c["NOT MET"] or c["NOT CHECKED"] or d["failures"] or d.get("needs_call")):
+        return ""
+    run, spec = d["run"], d["spec"]
+    again = f"`/trowel:build {spec} --after {run}` starts a new run on this code, measured from this run's starting commit"
+    if d.get("needs_call") and forge_spec:
+        return (f"{len(d['needs_call'])} items need a decision that another fix round cannot make. In a new session, `/forge:amend {run}` "
+                f"puts them to you, updates the spec, and gives the command for the next build. To build again without deciding them, {again}.")
+    if d.get("needs_call"):
+        return (f"{len(d['needs_call'])} items need a decision that another fix round cannot make (see \"Needs your call\"). "
+                f"Decide them, change the spec where they change it, then {again}.")
+    return f"What is left is unfinished work, with nothing waiting on a decision: {again}."
 
 
 def _clip(s: str, n: int = 600) -> str:
@@ -171,6 +188,8 @@ def _markdown(d: dict) -> str:
         out.append(f"- **{len(d['needs_call'])} need your call**: a fixer could not or would not change them, so another round would not settle them.")
     if d.get("manual_steps"):
         out.append("- The spec leaves steps to a person; they are listed below and were not built or judged.")
+    if d.get("next"):
+        out.append(f"- **Next:** {d['next']}")
     integ = d.get("integration")
     if integ:
         stale = "" if integ.get("head") == d["head"] else f" (on {str(integ.get('head'))[:10]}, not the final commit)"

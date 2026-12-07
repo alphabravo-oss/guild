@@ -1,6 +1,6 @@
 ---
 description: "Build a spec with trowel: one builder, a code check and a spec-to-code check, capped fix rounds"
-argument-hint: "<spec> [--max-rounds N] [--max-agents N] [--resume RUN]"
+argument-hint: "<spec> [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN]"
 allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/scripts/trowel:*)", "Read", "Workflow"]
 disable-model-invocation: "true"
 ---
@@ -41,7 +41,8 @@ The workflow returns `{status, message, run, run_dir, report, counts, mode, roun
 
 - `done` or `done_with_gaps`: show `message`, then read `report` and show its summary lines and every requirement that
   is not MET, with the reason the report gives, and every remaining failure. Show `concerns`. Say plainly what is not
-  met first.
+  met first. When `message` ends with a `Next:` sentence, close with it, its commands unchanged: it is the command to
+  paste into a new session (`/forge:amend <run>` when items need a decision, `/trowel:build <spec> --after <run>` otherwise).
 - `capped`: the run reached its agent-call cap (`--max-agents`) and stopped early; the report covers what was done.
   Show it as for `done_with_gaps`.
 - `blocked`: preflight or planning stopped the run before building. Show `message` verbatim: it names the command that

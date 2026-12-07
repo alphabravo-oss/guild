@@ -5,7 +5,7 @@ import sys
 
 from conftest import MAKEFILE, PLUGIN, git, j, single_plan, write
 
-from common import load_state, write_json
+from common import head, load_state, write_json
 
 
 def test_args_names_the_run_and_checks_flags(repo):
@@ -69,11 +69,21 @@ def test_init_stops_on_a_broken_seal(repo, monkeypatch):
     assert "seal does not hold" in j(repo, "init", "--spec", "sealed.md", "--run", "d")["stop"]
 
 
+def _no_docker(repo, monkeypatch):
+    """A machine with no Docker daemon, whether or not this one has one: a `docker` that always fails, first on PATH."""
+    bin_dir = repo.parent / "no-docker-bin"
+    bin_dir.mkdir(exist_ok=True)
+    fake = bin_dir / "docker"
+    fake.write_text("#!/bin/sh\necho 'Cannot connect to the Docker daemon' >&2\nexit 1\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+
+
 def test_init_blocks_when_the_integration_check_cannot_start(repo, monkeypatch):
     write(repo, "Makefile", "build:\n\ttrue\n\ntest:\n\tpython3 tests/run.py\n\ne2e:\n\tdocker compose up\n")
     write(repo, "spec.md", "- FR-1: x\n- AC-1: the end-to-end check `make e2e` passes.\n")
     git(repo, "add", "-A"); git(repo, "commit", "-qm", "e2e")
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # make is in /usr/bin; docker is not
+    _no_docker(repo, monkeypatch)
     r = j(repo, "init", "--spec", "spec.md", "--run", "e")
     assert r["ok"] and r["integration"]["command"] == "make e2e"
     assert "The build cannot start here." in r["blocked"] and "docker info" in r["blocked"]
@@ -85,7 +95,7 @@ def test_preflight_on_resume_names_the_check_again_from_the_changed_repository(r
     write(repo, "Makefile", "build:\n\ttrue\n\ntest:\n\tpython3 tests/run.py\n\ne2e:\n\tdocker compose up\n")
     write(repo, "spec.md", "- FR-1: x\n- AC-1: the end-to-end check `make e2e` passes.\n")
     git(repo, "add", "-A"); git(repo, "commit", "-qm", "e2e")
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    _no_docker(repo, monkeypatch)
     assert "docker info" in j(repo, "init", "--spec", "spec.md", "--run", "g")["blocked"]
     write(repo, "Makefile", "build:\n\ttrue\n\ntest:\n\tpython3 tests/run.py\n\ne2e:\n\tpython3 tests/e2e.py\n")
     git(repo, "add", "-A"); git(repo, "commit", "-qm", "no docker")
@@ -231,3 +241,16 @@ def test_a_missing_build_tool_blocks_with_a_hint_and_is_run_again_on_resume(repo
     assert not pf["ok"] and "exited 127" in pf["stop"] and "dependencies are probably not installed" in pf["stop"]
     tool.write_text("#!/bin/sh\nexit 0\n"); tool.chmod(0o755)
     assert land.preflight(repo, rdir, None)["ok"]
+
+
+def test_a_run_after_another_keeps_its_base_commit(run):
+    root, name, rdir = run
+    first_base = load_state(rdir)["base_commit"]
+    write(root, "calc.py", "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n")
+    assert j(root, "commit", "--run", name, "--as", "all", "-m", "sub")["ok"]
+    r = j(root, "init", "--spec", "spec.md", "--run", "second", "--after", name)
+    assert r["ok"] and not r["stop"]
+    st = load_state(root / "trowel-archive" / "second")
+    assert st["base_commit"] == first_base and st["start_commit"] == head(root) != first_base and st["after"] == name
+    assert "no such run" in j(root, "init", "--spec", "spec.md", "--run", "third", "--after", "ghost")["stop"]
+    assert "Give one of them" in j(root, "args", "spec.md", "--after", name, "--resume", name)["stop"]

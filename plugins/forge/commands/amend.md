@@ -53,7 +53,7 @@ Change only what an answer changed. For each decision:
 - **Manual step:** move it to `## Manual Steps` as the next `MS-NNN`, citing the new answer; add the section (with its template line) if the spec has none.
 - **Requirement stands:** leave it alone. If the dispute showed why a builder misread it, add the one clarifying sentence the user gave, cited.
 
-Then follow the FINALIZATION SEQUENCE of `/forge:plan` (read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`, section "FINALIZATION — CRITICAL") from step 3: replace the appendix with the whole new transcript, run the spec review (step 4.5) and the validator gate (step 5), and update the JSON spec. Skip the cold read (step 4.2) unless an answer added a requirement. The model lines in `plan.md` show an unsubstituted placeholder when read from a file; its own rules treat that as "option unset", so spawn the reviewer with no `model` parameter.
+Then follow the FINALIZATION SEQUENCE of `/forge:plan` (read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`, section "FINALIZATION — CRITICAL", and `phases/spec.md` in the session directory when it exists: it holds the spec's rules and the review and validation phases that sequence refers to) from step 3: replace the appendix with the whole new transcript, run the spec review (step 4.5) and the validator gate (step 5), and update the JSON spec. Skip the cold read (step 4.2) unless an answer added a requirement. The model lines in `plan.md` show an unsubstituted placeholder when read from a file; its own rules treat that as "option unset", so spawn the reviewer with no `model` parameter.
 
 If no answer changed the spec, skip this step and say so.
 
@@ -63,7 +63,7 @@ If no answer changed the spec, skip this step and say so.
 python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build-handoff.py" <spec.md> --root "${CLAUDE_PROJECT_DIR:-$PWD}" --continue-from <run> --out {SESSION_DIR}/handoff.md
 ```
 
-Show its output unchanged, then, under it, in this order and nothing else:
+The trowel command it prints carries `--after <run>`: the new build measures from the earlier run's starting commit, so what that run left failing is still reported. Show its output unchanged, then, under it, in this order and nothing else:
 
 1. **Decided:** one line per answer, with the requirement it changed.
 2. **Left for the next build:** the unfinished work from step 2.

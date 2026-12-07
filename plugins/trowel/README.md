@@ -20,6 +20,7 @@ hand-written one.
 |---|---|---|
 | `--max-rounds N` | 2 | Fix rounds before what remains goes to the report. 0 reports without fixing. |
 | `--max-agents N` | 60 | Hard cap on agent calls. The last call is kept for the report, so a capped run still reports. |
+| `--after RUN` | none | A new run on top of a finished run's code, measured from that run's base commit, so what it left failing is still reported. |
 | `--resume RUN` | none | Continue a run from its last completed step, on its `trowel/<run>` branch. |
 
 You need a git repository with a clean working tree, `python3`, and the project's own toolchain. trowel works on a new

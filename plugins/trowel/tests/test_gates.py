@@ -242,3 +242,18 @@ def test_reuse_entries_must_point_at_code_that_exists_and_reach_the_brief(run):
     briefs = gates.render_briefs(root, rdir, INDEX, json.loads((rdir / "plan.json").read_text()), r)
     text = Path(briefs["briefs"]["s1"]).read_text()
     assert "## Reuse these: they already exist here" in text and "add two numbers: use `calc.add` (`calc.py:1`)" in text
+
+
+def test_spec_measure_reads_what_the_requirements_name_not_every_directory_mentioned(tmp_path):
+    for f, n in (("platform/apps/api/main.go", 10), ("platform/apps/web/big.ts", 5000), ("docs/guide.md", 300),
+                 ("forge-specs/feat/survey/flow.json", 9000), ("tools/gen.py", 40)):
+        (tmp_path / f).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / f).write_text("x\n" * n)
+    spec = ("- **FR-001** change `platform/apps/api/main.go`; verify with `cd platform && make test`\n"
+            "- **FR-002** see `forge-specs/feat/survey/flow.json`\n- **FR-003** the generator in tools/ stays as it is\n\n"
+            "## Appendix: Interview Transcript\n\n## A-001\nwe looked at docs/guide.md\n")
+    paths = gates.spec_paths(tmp_path, spec, "forge-specs/feat/spec.md")
+    # platform/ gives way to the file inside it; the session directory and the transcript's mention are not code to read;
+    # a directory named with nothing inside it still counts whole.
+    assert paths == ["platform/apps/api/main.go", "tools/"]
+    assert gates.measure(tmp_path, spec, {"ids": ["FR-001", "FR-002", "FR-003"]}, "forge-specs/feat/spec.md")["read"] == 50

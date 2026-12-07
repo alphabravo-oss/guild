@@ -87,7 +87,7 @@ const finish = async forced => {
   const rep = await clerk('report', 'Report', `report ${RR}`, '', true)
   const c = rep.counts
   const status = forced || (c['NOT MET'] || c['NOT CHECKED'] || rep.failures ? 'done_with_gaps' : 'done')
-  return result(status, `${c.MET} met, ${c['NOT MET']} not met, ${c['NOT CHECKED']} not checked; ${rep.failures} code-check failures remain; ${rep.fixed} gaps fixed, ${rep.open_gaps} open; ${rep.total}; ${calls.total} agent calls this invocation`,
+  return result(status, `${c.MET} met, ${c['NOT MET']} not met, ${c['NOT CHECKED']} not checked; ${rep.failures} code-check failures remain; ${rep.fixed} gaps fixed, ${rep.open_gaps} open; ${rep.total}; ${calls.total} agent calls this invocation${rep.next ? `. Next: ${rep.next}` : ''}`,
     { report: rep.report, counts: c, mode: PLAN && PLAN.mode, rounds: R })
 }
 
@@ -95,7 +95,7 @@ try {
   // ------------------------------------------------------------------ Preflight
   phase('Preflight')
   const st = RESUME ? await clerk('resume', 'Preflight', `resume ${RR}`)
-    : await clerk('init', 'Preflight', `init --spec ${q(A.spec || '')} ${RR} --max-rounds ${MAX_ROUNDS} --max-agents ${CAP}`, 'init')
+    : await clerk('init', 'Preflight', `init --spec ${q(A.spec || '')} ${RR} --max-rounds ${MAX_ROUNDS} --max-agents ${CAP}${A.after ? ` --after ${q(A.after)}` : ''}`, 'init')
   if (st.stop) return result('stopped', st.stop)
   RDIR = st.run_dir; EPOCH = st.epoch || 0; BASE = st.base_commit; COMMANDS = st.commands || {}; INTEG = st.integration || null
   if (RESUME) { MAX_ROUNDS = st.max_rounds; CAP = st.max_agents }

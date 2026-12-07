@@ -26,6 +26,7 @@ finalization must not proceed.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import string
 import sys
@@ -1547,10 +1548,39 @@ def check_survey_only_requirements(body: str, report: Report) -> None:
 # ---------------------------------------------------------------------------
 
 
+_SEAL_FM = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
+_SEAL_LINE = re.compile(r"^sealed_by:.*\n", re.MULTILINE)
+
+
+def seal_spec(spec_path: Path) -> str:
+    """Write ``sealed_by: forge validate-spec.py sha256:<hex>`` into the spec's frontmatter.
+
+    The hash is of the spec with any seal line taken out of the frontmatter:
+    the same hash trowel checks before it builds (its scripts/seal.py), so a
+    spec edited after this validator passed it no longer matches and trowel
+    refuses it until it is validated again. Returns the hash."""
+    text = spec_path.read_text(encoding="utf-8")
+    m = _SEAL_FM.match(text)
+    if not m:
+        if text.startswith("---"):
+            raise ValueError("the spec's frontmatter is not closed")
+        text = "---\ngenerated_by: forge\n---\n\n" + text
+        m = _SEAL_FM.match(text)
+    front = _SEAL_LINE.sub("", m.group(0))
+    unsealed = front + text[m.end():]
+    digest = hashlib.sha256(unsealed.encode("utf-8")).hexdigest()
+    closing = front.rstrip().rfind("\n---")
+    sealed_front = front[:closing] + f"\nsealed_by: forge validate-spec.py sha256:{digest}" + front[closing:]
+    spec_path.write_text(sealed_front + text[m.end():], encoding="utf-8")
+    return digest
+
+
 def main(argv: list[str]) -> int:
+    seal = "--seal" in argv
+    argv = [a for a in argv if a != "--seal"]
     if len(argv) != 3:
         print(
-            "usage: validate-spec.py <spec.md> <transcript.md>",
+            "usage: validate-spec.py <spec.md> <transcript.md> [--seal]",
             file=sys.stderr,
         )
         return 2
@@ -1642,6 +1672,11 @@ def main(argv: list[str]) -> int:
         return 1
 
     print("✓ PASS: fidelity, traceability, and coverage checks all passed.")
+    if seal:
+        try:
+            print(f"Sealed: sha256:{seal_spec(spec_path)[:12]}… written to the spec's frontmatter. Any later edit breaks it; validate again with --seal.")
+        except (OSError, ValueError) as exc:
+            print(f"WARNING: passed, but the seal could not be written: {exc}")
     return 0
 
 

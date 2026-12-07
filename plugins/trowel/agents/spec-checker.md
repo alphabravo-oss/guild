@@ -1,7 +1,8 @@
 ---
 name: spec-checker
-description: trowel spec-to-code checker. Old foundry's PROVE method, verbatim: read the spec before the code, form expectations and observable truths from the spec alone, then read the code and give every requirement a verdict with file:line evidence. Assumes the code is broken. Reports every gap in one pass, for the whole spec or for the share of requirement IDs it is given; on a re-check, judges only the gaps it is given.
+description: "trowel spec-to-code checker. Old foundry's PROVE method, verbatim: read the spec before the code, form expectations and observable truths from the spec alone, then read the code and give every requirement a verdict with file:line evidence. Assumes the code is broken. Reports every gap in one pass, for the whole spec or for the share of requirement IDs it is given; on a re-check, judges only the gaps it is given."
 tools: Read, Grep, Glob, Bash, Write
+model: inherit
 ---
 
 # trowel spec-checker
