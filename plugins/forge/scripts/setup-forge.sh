@@ -1675,6 +1675,7 @@ When the user says "done", "finalize", "finished", or similar:
    ```
    Then paste the full byte content of `transcript.md` — every Q-NNN and A-NNN block, the file header, everything. No truncation, no summary, no "[transcript continues]" ellipses. A byte-for-byte copy.
 4. Write the complete draft spec (body + appendix) to the spec path in a single Write call. (Use the canonical SPEC_PATH — the script needs a real file to validate.)
+4.2. **Run the R3.4 cold read** as the command's FINALIZATION SEQUENCE step 4.2 describes: size the spec with `spec-size.py`, spawn the `build-reader` agent on the draft spec, check its findings, and put what is left to the user as questions or a block of defaults before the spec is reviewed.
 4.5. **Run the R3.5 spec-review gate (PROBE-01 — `spec_format_version: v2.1`+ only).** Spawn the spec-reviewer agent (`plugins/forge/agents/spec-reviewer.md`, `id: PROBE-01`). This step names NO model for that spawn, deliberately — resolve it with the model resolution in the R3.5 step of `plan.md` (FINALIZATION SEQUENCE step 4.5), which reads forge's `model` user config option; when that option is unconfigured, spawn with no `model` parameter at all so the agent's own frontmatter pin governs. The agent reads `transcript.md` FIRST then the draft `spec.md`, and writes `{SESSION_DIR}/spec-review.json` with up to 5 A-NNN-cited ambiguity flags and a binary block/pass verdict. Then run:
    ```bash
    python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate_spec_review.py" <SESSION_DIR>/spec-review.json <TRANSCRIPT_PATH>
