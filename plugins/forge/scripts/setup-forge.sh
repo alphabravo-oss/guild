@@ -419,8 +419,24 @@ SYNTH_PROMPT_EOF
 fi
 
 # =========================================================================
+# Later phases go to files, not to the prompt.
+#
+# The prompt printed at the start of a run carries R0 and R1, which run at
+# once. Everything after is written to phases/*.md in the session directory,
+# and the prompt names each file to read when its phase starts. Loading the
+# interview rules and the spec template (most of the text) before the survey
+# has run put them a long way from where they are used.
+# =========================================================================
+MAIN_PROMPT="$PROMPT_FILE"
+PHASE_DIR="$OUTPUT_DIR/$FEATURE_SLUG/phases"
+mkdir -p "$PHASE_DIR"
+
+# =========================================================================
 # PHASE R1.5: RESEARCH — Targeted online research to kill stale assumptions
 # =========================================================================
+PROMPT_FILE="$PHASE_DIR/research.md"
+: > "$PROMPT_FILE"
+
 
 if [[ "$NO_SURVEY" != "true" ]]; then
   cat >> "$PROMPT_FILE" << RESEARCH_PROMPT_EOF
@@ -587,6 +603,9 @@ fi
 # =========================================================================
 # PHASE R2: INTERVIEW — Codebase-grounded adaptive interview
 # =========================================================================
+PROMPT_FILE="$PHASE_DIR/interview.md"
+: > "$PROMPT_FILE"
+
 
 cat >> "$PROMPT_FILE" << 'INTERVIEW_PROMPT_EOF'
 
@@ -931,6 +950,9 @@ fi
 # =========================================================================
 # PHASE R3: SPEC — Generate foundry-ready specification
 # =========================================================================
+PROMPT_FILE="$PHASE_DIR/spec.md"
+: > "$PROMPT_FILE"
+
 
 cat >> "$PROMPT_FILE" << 'SPEC_PROMPT_EOF'
 
@@ -1447,6 +1469,25 @@ FINAL_PROMPT_EOF
 # Session information
 # =========================================================================
 
+PROMPT_FILE="$MAIN_PROMPT"
+
+cat >> "$PROMPT_FILE" << PHASES_EOF
+
+## THE LATER PHASES: READ EACH FILE WHEN YOU REACH ITS PHASE
+
+The instructions for every phase after R1 are **not in this prompt**. They are in three files written for this session. Before you start a phase in the table, Read its file in full with the Read tool, then follow it. Do not work a phase from memory, from the phase list in the command, or from what you expect the file to say: the rules that gate the spec (the transcript format, the citation rules, the template, the validator) are only there.
+
+| Before you start | Read | It holds |
+|---|---|---|
+| R1.5 RESEARCH, or R1.75 when research is off | \`$PHASE_DIR/research.md\` | PHASE R1.5 research and PHASE R1.75 implicit-fact extraction |
+| R2 INTERVIEW (before the first question) | \`$PHASE_DIR/interview.md\` | PHASE R2: the interview rules, the transcript format, spec type and migration duties, any context the user supplied |
+| R3 SPEC (when the user says "done") | \`$PHASE_DIR/spec.md\` | PHASE R3 template and its rules, PHASE R3.5 spec review, PHASE R4 validation, the JSON spec format |
+
+Where the command's text says "the setup script's prompt", it means this prompt and these three files together. If the conversation is summarized or resumed, read the file for the phase you are in again.
+
+---
+PHASES_EOF
+
 cat >> "$PROMPT_FILE" << SESSION_EOF
 
 ## SESSION INFORMATION
@@ -1461,6 +1502,7 @@ cat >> "$PROMPT_FILE" << SESSION_EOF
 - **Survey Directory:** $SURVEY_DIR (agents write here)
 - **Reality Document:** $REALITY_PATH (synthesized survey)
 - **State File:** $STATE_PATH (delete when done)
+- **Phase Files:** $PHASE_DIR (research.md, interview.md, spec.md; keep them)
 - **Started:** $TIMESTAMP
 - **Project Language:** ${PROJECT_LANG:-"unknown (survey will detect)"}
 - **Source File Count:** $SRC_COUNT

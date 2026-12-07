@@ -15,7 +15,10 @@ def make(tmp_path):
     (sess / "transcript.md").write_text("## Q-001\nq\n\n## A-001\na\n\n## Q-002\nq\n\n## A-002\na\n")
     run = tmp_path / "trowel-archive" / "feat-20260102-030405"
     run.mkdir(parents=True)
-    (run / "state.json").write_text(json.dumps({"run": run.name, "spec": str(sess / "spec.md"), "branch": "trowel/" + run.name}))
+    env = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t", "PATH": __import__("os").environ["PATH"]}
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "--allow-empty", "-m", "base"], check=True, env=env)
+    base = subprocess.run(["git", "-C", str(tmp_path), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    (run / "state.json").write_text(json.dumps({"run": run.name, "spec": str(sess / "spec.md"), "branch": "trowel/" + run.name, "base_commit": base}))
     (run / "spec-index.json").write_text(json.dumps({"clauses": {"FR-001": "- **FR-001** a", "FR-002": "- **FR-002** b", "FR-003": "- **FR-003** c"},
                                                      "manual_steps": ""}))
     (run / "report.json").write_text(json.dumps({
@@ -56,5 +59,5 @@ def test_handoff_for_a_continued_build_says_where_the_code_is(tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert f"This continues `{run.name}`, but its branch" in r.stdout  # the fixture's branch was never made
-    assert "the earlier run ended with 1 failing: the integration check `make e2e` fails" in r.stdout
-    assert "/trowel:build forge-specs/feat/spec.md" in r.stdout
+    assert "it ended with 1 failing: the integration check `make e2e` fails" in r.stdout
+    assert f"/trowel:build forge-specs/feat/spec.md --after {run.name}" in r.stdout

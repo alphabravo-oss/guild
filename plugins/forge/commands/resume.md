@@ -74,7 +74,7 @@ Once the user selects an interview:
 
 A resumed interview follows the same rules as a fresh one, and they live in two places:
 
-1. **The prompt stored in the state file** you just read: every phase, the interview rules, the spec template and its verbatim-fidelity rules.
+1. **The prompt stored in the state file** you just read, and the phase files it names (`phases/research.md`, `phases/interview.md`, `phases/spec.md` beside the state file): every phase, the interview rules, the spec template and its verbatim-fidelity rules. Read the file for the phase you are resuming before you continue. A session started by an older forge has no phase files; its state file holds everything.
 2. **The text of the `/forge:plan` command.** Read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md` in full now. Do not run the setup script it names: the session already exists. From it you need the run plan (for a run stopped before R2), the survey rules, and the **FINALIZATION SEQUENCE**, which is the only copy of the steps.
 
 When the user says "done", "finalize", "finished", or similar, follow that FINALIZATION SEQUENCE in full: the transcript appendix, the cold read (step 4.2), the spec review (step 4.5), the validator gate (step 5), the JSON spec, the progress file, the build handoff (step 9.5), then `<promise>SPEC FORGED</promise>`. A resumed spec passes the same gates as any other; none is skipped because the interview was interrupted.

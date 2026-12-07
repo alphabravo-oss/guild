@@ -110,9 +110,27 @@ def named_paths(root: Path, text: str, skip: str = "") -> list[str]:
     return out
 
 
+def spec_paths(root: Path, spec_text: str, spec_rel: str = "") -> list[str]:
+    """The existing code a builder of this spec reads: the paths its requirements name, pruned to what they mean.
+
+    Three kinds of named path are not that code, and counting them made every large spec read as a
+    million lines over budget:
+      * a directory the spec also names something inside (`platform/` beside `platform/apps/api/main.go`,
+        or in `cd platform && npm test`): the spec means the inner path, not every file under the outer one;
+      * the spec's own directory (a forge session: its survey, transcript and drafts);
+      * a path only the embedded interview transcript mentions; no requirement is defined there."""
+    from spec_index import split_transcript
+    body, _ = split_transcript(spec_text)
+    paths = named_paths(root, body, spec_rel)
+    own = spec_rel.rpartition("/")[0]
+    if own:
+        paths = [p for p in paths if not (p == own + "/" or p.startswith(own + "/"))]
+    return [p for p in paths if not (p.endswith("/") and any(q != p and q.startswith(p) for q in paths))]
+
+
 def measure(root: Path, spec_text: str, index: dict, spec_rel: str = "") -> dict:
     """The S4 measures of building the whole spec with one builder."""
-    paths = named_paths(root, spec_text, spec_rel)
+    paths = spec_paths(root, spec_text, spec_rel)
     size = {"entries": len(paths), "read": read_loc(root, paths), "new": NEW_LOC_PER_REQUIREMENT * len(index.get("ids") or [])}
     return {**size, "paths": paths, "fits": fits(**size),
             "budget": {"entries": MAX_ENTRIES, "read": MAX_READ_LOC, "new": MAX_NEW_LOC, "headroom": HEADROOM}}

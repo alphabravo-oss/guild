@@ -586,8 +586,14 @@ _UNMEASURABLE = (
 def _measured_source_files(
     repo: Path = REPO_ROOT,
     base: str = BASE_COMMIT,
+    scope: str = "plugins/foundry/",
 ) -> frozenset[str] | None:
     """The capped source files `base..HEAD` actually changed, or `None`.
+
+    Only paths under `scope` count. The cap is on the foundry plugin's own
+    change; this repository also holds forge and trowel, and a file one of
+    them changes after `base` is no part of that change. Without the scope
+    every later commit to a sibling plugin failed this rung.
 
     This is lead-stalls NFR-001's count, taken from the change instead of from
     a literal. `--name-only -z` so a path with a space or a non-ASCII byte in
@@ -635,7 +641,7 @@ def _measured_source_files(
     return frozenset(
         rel
         for rel in changed.stdout.split("\0")
-        if rel and _cap_class(rel) == "source"
+        if rel and rel.startswith(scope) and _cap_class(rel) == "source"
     )
 
 

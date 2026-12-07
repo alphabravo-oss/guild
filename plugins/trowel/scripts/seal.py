@@ -14,6 +14,9 @@ was sealed no longer hashes to its seal.
 
 Three outcomes:
 
+  A forge spec carries ``sealed_by: forge validate-spec.py sha256:<hex>``, written by
+  forge's validator when the spec passes it; the hash is the same one.
+
   sealed    the seal is present and holds. When drew's own verifier can be
             found (``drew verify-seal``), it runs too and must pass: it also
             re-validates the spec against its embedded transcript.
@@ -49,7 +52,7 @@ from pathlib import Path
 FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 SEAL_LINE_RE = re.compile(r"^sealed_by:.*\n", re.MULTILINE)
 SEAL_KEY_RE = re.compile(r"^sealed_by:(.*)$", re.MULTILINE)
-SEAL_VALUE_RE = re.compile(r"^\s*validate-spec\.py\s+sha256:([0-9a-f]{64})\s*$")
+SEAL_VALUE_RE = re.compile(r"^\s*(?:(forge)\s+)?validate-spec\.py\s+sha256:([0-9a-f]{64})\s*$")
 
 # scripts/ -> trowel/
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
@@ -93,7 +96,7 @@ def check(spec: Path, full: bool = True) -> dict:
     if not key:
         return {
             "status": "unsealed",
-            "message": f"{spec} carries no drew seal (an older or hand-written spec); building it as given",
+            "message": f"{spec} carries no seal (an older or hand-written spec, not checked by forge's or drew's validator); building it as given",
             "verifier": "",
         }
     value = SEAL_VALUE_RE.match(key.group(1))
@@ -104,17 +107,21 @@ def check(spec: Path, full: bool = True) -> dict:
             "verifier": "",
         }
     digest = spec_sha256(text)
-    if value.group(1) != digest:
+    by_forge = bool(value.group(1))
+    who = "forge" if by_forge else "drew"
+    if value.group(2) != digest:
         return {
             "status": "broken",
             "message": (
-                f"{spec} changed after drew sealed it (seal sha256:{value.group(1)[:12]}..., "
-                f"content sha256:{digest[:12]}...). Re-seal it with drew, or remove the sealed_by line "
-                f"to build it as an unsealed spec."
+                f"{spec} changed after {who} sealed it (seal sha256:{value.group(2)[:12]}..., "
+                f"content sha256:{digest[:12]}...). "
+                + ("Run forge's validator on it again with --seal (/forge:amend does), " if by_forge else "Re-seal it with drew, ")
+                + "or remove the sealed_by line to build it as an unsealed spec."
             ),
             "verifier": "hash",
         }
-    drew = find_drew_verifier() if full else None
+    # A forge seal says forge's validator passed on these bytes; drew's verifier applies drew's rules and is not asked.
+    drew = find_drew_verifier() if full and not by_forge else None
     if drew is None:
         return {"status": "sealed", "message": f"{spec} is sealed and its hash holds", "verifier": "hash"}
     try:

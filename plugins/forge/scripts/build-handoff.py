@@ -277,6 +277,18 @@ def build(spec: Path, root: Path, size_json: Path | None) -> str:
     return "\n".join(out) + "\n"
 
 
+def after_ok(root: Path, run: str) -> bool:
+    """trowel accepts --after RUN only when that run's starting commit is in this checkout's history."""
+    base = (load_json(root / "trowel-archive" / run / "state.json") or {}).get("base_commit")
+    if not base:
+        return False
+    try:
+        return subprocess.run(["git", "-C", str(root), "merge-base", "--is-ancestor", str(base), "HEAD"],
+                              capture_output=True, text=True, timeout=30, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def continue_note(root: Path, run: str) -> str:
     """What to do first so a new build keeps what an earlier one built."""
     state = load_json(root / "trowel-archive" / run / "state.json") or {}
@@ -299,9 +311,12 @@ def continue_note(root: Path, run: str) -> str:
         first = (f"This continues `{run}`, but its branch `{branch}` is gone and its last commit is not in the current checkout. "
                  "Find where that work went before building, or the new build starts without it.")
     left = [f for f in report.get("failures") or [] if isinstance(f, dict)]
-    note = ("\n\nA new build is a new run: it re-checks every requirement against the code that is there and builds what is missing. "
-            "It measures failing checks against its own starting commit, so a check that already fails there is not reported as new")
-    note += (f"; the earlier run ended with {len(left)} failing: " + "; ".join(str(f.get("title", ""))[:140] for f in left[:3]) + ". Fix or accept those yourself."
+    note = "\n\nA new build is a new run: it re-checks every requirement against the code that is there and builds what is missing. "
+    note += (f"`--after {run}` makes it measure from that run's starting commit, so a check the earlier run left failing is still reported and fixed"
+             if after_ok(root, run) else
+             f"That run's starting commit is not in this checkout's history (its branch was rebased or rewritten), so `--after {run}` cannot be "
+             "used: the new build measures from where it starts, and a check that already fails there is not reported as new")
+    note += (f"; it ended with {len(left)} failing: " + "; ".join(str(f.get("title", ""))[:140] for f in left[:3]) + "."
              if left else ".")
     return first + note + "\n\n"
 
@@ -320,6 +335,8 @@ def main() -> int:
         return 2
     text = build(spec, root, Path(args.size_json) if args.size_json else None)
     if args.continue_from:
+        if after_ok(root, args.continue_from):
+            text = re.sub(r"^(/trowel:build (?!--resume)\S+)", rf"\1 --after {args.continue_from}", text, count=1, flags=re.MULTILINE)
         text = text.replace("### trowel\n", "### trowel\n\n" + continue_note(root, args.continue_from), 1)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")

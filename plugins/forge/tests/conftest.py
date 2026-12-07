@@ -676,7 +676,10 @@ def run_setup_forge(tmp_path: Path) -> Callable[..., SetupForgeResult]:
             sentinel = tmp_path / "captured-prompt.txt"
             sentinel.write_text(proc.stdout)
             prompt_path = sentinel
-            prompt_text = proc.stdout
+            # The run's instructions are what it prints plus the phase files it
+            # names (phases/*.md in the session directory), read as each phase starts.
+            phases = "".join(f.read_text() for f in sorted(tmp_path.glob("**/phases/*.md")))
+            prompt_text = proc.stdout + phases
 
         return SetupForgeResult(
             process=proc,

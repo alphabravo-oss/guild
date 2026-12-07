@@ -105,7 +105,7 @@ Record the answer in the transcript and in `state.md` as `unit_plan:`.
 
 ## PHASE EXECUTION ORDER
 
-The setup script's prompt above describes each phase in full. This is the order, and what the run plan can switch off.
+The setup script's prompt above describes R0 and R1 in full and names a file to read before each later phase (`phases/research.md`, `phases/interview.md`, `phases/spec.md` in the session directory); "the setup script's prompt" below means the prompt and those files together. **Read each file when you reach its phase, before doing anything in it.** This is the order, and what the run plan can switch off.
 
 0. **R-pre: RUN PLAN** — first look at the request and its target code; decides the steps below (see RUN PLAN above).
 1. **R0: SURVEY** — Explore agents map the target directories, and trace the request through them. *Run plan: survey, request trace.*
@@ -179,7 +179,7 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
 
 ### FINALIZATION SEQUENCE:
 1. **Read `transcript.md` in full** — its bytes for the Appendix, its A-NNN index for citations.
-2. Generate the spec body from the PHASE R3 template — every Locked item quoted and cited; every other bullet cited via `[from A-NNN]` / `[derived from A-NNN]` / `[from survey/...]`.
+2. Generate the spec body from the PHASE R3 template (`phases/spec.md`; read it now if you have not) — every Locked item quoted and cited; every other bullet cited via `[from A-NNN]` / `[derived from A-NNN]` / `[from survey/...]`.
 2.5. **Synthesize the three typed tables from the transcript** (`## Global Invariants`, `## State Transitions`, `## Contracts`) before writing the body, as spec rules 19 to 22 in the setup script's prompt say: Locked-only `[from A-NNN]` citations, a sentinel row for an empty table, and no row that paraphrases the section's own prose.
 3. **Append the Appendix.** After `## Codebase References`, add a horizontal rule, the heading `## Appendix: Interview Transcript (EMBEDDED VERBATIM)`, the line `> This is the source of truth. Every citation marker in the spec above resolves to an answer block below.`, and then the full content of `transcript.md`, byte for byte: every Q-NNN and A-NNN block, the file header, no truncation, no summary.
 4. Write the draft spec (body + appendix) to the canonical spec path in one Write call.
@@ -223,7 +223,7 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
    **Record the spawn.** Before spawning, state the resolved outcome in your response — `spawning spec-reviewer with model=<value>` when you are passing one, or `spawning spec-reviewer with no model parameter (option unset)` when you are not. Forge ships no MCP server and so writes no spawn log; this line is the record of which model the agent was asked to run on.
 
 
-5. **Run the gate in code:** `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py <spec.md> <transcript.md>`, as PHASE R4 describes. Fix every failure it prints and run it again until it exits 0. Its exit code is the result; your own check is not.
+5. **Run the gate in code:** `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py <spec.md> <transcript.md> --seal`, as PHASE R4 describes. Fix every failure it prints and run it again until it exits 0. Its exit code is the result; your own check is not. On a pass, `--seal` writes a `sealed_by:` line into the spec's frontmatter: a hash of the spec as validated, which trowel checks before it builds. **Do not edit `spec.md` after this step**; any edit breaks the seal, and the fix is to run this step again.
 6. Write the JSON spec (format in the setup script's prompt). For a MIGRATION, include `source_inventory` and `destination_naming_rule` in both the spec and the JSON.
 7. Write the progress file with one line per user story marked [PENDING].
 8. Delete the state file.

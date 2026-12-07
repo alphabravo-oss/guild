@@ -362,7 +362,7 @@ def verify(root: Path, rdir: Path, rnd: int) -> dict:
         fail("uncommitted", "nothing was committed since the base commit")
     if (state.get("plan") or {}).get("mode") == "split":
         actors = {s: a for a, shas in (state.get("commits") or {}).items() for s in shas}
-        for c in _commits(root, base):
+        for c in _commits(root, state.get("start_commit") or base):  # an earlier run's commits (--after) are not this run's to own
             for f in _files(root, c):
                 why = ("not made with `trowel commit`" if c not in actors
                        else may_commit(state, actors[c], f, tuple((state.get("commit_also") or {}).get(c) or ())))
