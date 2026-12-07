@@ -33,6 +33,8 @@ R1.5:  RESEARCH     -> Targeted online research, when the request adds or leans 
 R2:    INTERVIEW    -> Multi-round adaptive interview
                        (brownfield mode: flow-mapper + node-by-node hop confirmation)
 R3:    SPEC         -> Generate foundry-ready spec.md (and flow-delta.json if brownfield)
+R3.4:  COLD READ    -> Size the spec; a reader with no interview context finds what a builder would have to guess
+R3.5:  SPEC REVIEW  -> Adversarial check of the spec against the transcript
 R4:    VALIDATE     -> Verify references, citations, coverage, verbatim fidelity
 ```
 

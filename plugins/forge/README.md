@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/forge-4.7.0-1E88E5?style=flat-square" alt="forge 4.7.0"/>
+  <img src="https://img.shields.io/badge/forge-4.8.0-1E88E5?style=flat-square" alt="forge 4.8.0"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -34,7 +34,8 @@ flowchart TB
     R1[R1 SYNTHESIZE — reality.md] --> R15
     R15[R1.5 RESEARCH] --> R2
     R2[R2 INTERVIEW + implicit-fact extraction] --> R3
-    R3[R3 SPEC + typed tables] --> R35
+    R3[R3 SPEC + typed tables] --> R34
+    R34[R3.4 COLD READ — size + build reader] --> R35
     R35[R3.5 PROBE — adversarial review] --> R4
     R4[R4 VALIDATE — validate-spec.py] --> spec[(spec.md + flow-delta.json)]
     spec --> foundry([→ Foundry])
@@ -54,6 +55,7 @@ Forge has no modes to pick. Before the survey it takes a first look at your requ
 | **R1.5 RESEARCH** | Runs when the request adds, upgrades or leans on a dependency or external API: targeted online research for library versions, API shapes, common gotchas | inline citations in subsequent stages |
 | **R2 INTERVIEW** | Adaptive `AskUserQuestion` interview that asks individually only the decisions the code cannot settle and puts the rest to you as blocks of defaults; brownfield mode adds flow-graph + node-by-node hop confirmation; **INTV-01** captures implicit environmental facts as `A-AUTO-NNN` entries | `transcript.md` (every answer tagged `A-NNN` with `[IMPLICIT_FACT:*]` markers) |
 | **R3 SPEC** | Writes `spec.md` with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables (**TYPE-01**); brownfield runs additionally write `flow-delta.json` | `spec.md`, optional `flow-delta.json` |
+| **R3.4 COLD READ** | Sizes the spec against one builder's budget, then a reader that saw neither the interview nor the survey reads the draft spec and the code it names and lists what a builder would have to guess, what cannot be checked, what conflicts, where spec and code disagree, and what forces one sequential build. You answer the findings before the spec is reviewed | `spec-size.json`, `cold-read.json` |
 | **R3.5 PROBE** | Adversarial reviewer (**PROBE-01**) reads the draft spec as a Foundry teammate would; flags ambiguities, missing citations, contradictory `[from A-NNN]` chains | `PROBE-NNN` findings appended to spec, resolved before SPEC FORGED |
 | **R4 VALIDATE** | `validate-spec.py` mechanically checks file references, citations, coverage, verbatim Locked-fidelity, and `spec_format_version` frontmatter (**TYPE-02**) | non-zero exit on any failure |
 
@@ -103,6 +105,7 @@ The `spec.md` carries:
 |---|---|---|
 | `flow-interviewer.md` | R2 (brownfield) | Walks the user node-by-node through the LSP-anchored graph |
 | `researcher.md` | R1.5 | Targeted ecosystem research per identified domain |
+| `build-reader.md` | R3.4 | Cold read of the draft spec against the code, with no interview context; emits `cold-read.json` |
 | `spec-reviewer.md` | R3.5 (PROBE-01) | Adversarial review of the draft spec; emits `spec-review.json` with a binary block/pass verdict |
 
 Forge's own interview thread — R1 SYNTHESIZE, R1.75, R2 INTERVIEW, R3 SPEC and R4 VALIDATE — and its four R0 Explore surveyors all run on your **session model**, so `/model` already steers them. The agents above are the only ones carrying a pin of their own.
