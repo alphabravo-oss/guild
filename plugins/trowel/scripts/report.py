@@ -19,7 +19,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from common import head, load_state, mark, read_json, update_state, write_json
+from common import head, load_state, mark, models_of, read_json, update_state, write_json
 
 
 def _rounds(rdir: Path, kind: str) -> list[int]:
@@ -135,7 +135,9 @@ def build(root: Path, rdir: Path) -> dict:
             "mode": (state.get("plan") or {}).get("mode"), "counts": counts, "requirements": rows,
             "gaps": list(gaps.values()), "failures": (last or {}).get("failures") or [],
             "integration": (last or {}).get("integration"), "rounds": len(vr), "steps": steps, "total": total,
-            "agents": _calls(state), "needs_call": _needs_call(rdir, gaps),
+            "agents": _calls(state), "models": models_of(state),
+            "model_changes": [e["changed"] for e in events if e.get("step") == "models" and e.get("by") != "init"],
+            "needs_call": _needs_call(rdir, gaps),
             "manual_steps": index.get("manual_steps") or "",
             "concerns": (state.get("concerns") or []) + [x for c in (state.get("agent_calls") or {}).values()
                                                          for x in c.get("concerns") or []]}
@@ -174,7 +176,7 @@ def _cell(s: str, n: int = 400) -> str:
 
 
 def _markdown(d: dict) -> str:
-    c, ag = d["counts"], d["agents"]
+    c, ag, changed = d["counts"], d["agents"], d.get("model_changes") or []
     out = [f"# trowel report: {d['run']}", "",
            f"- **{c['MET']} met, {c['NOT MET']} not met, {c['NOT CHECKED']} not checked** of {len(d['requirements'])} requirements.",
            f"- {len(d['failures'])} failures from the last code check (round {d['rounds']}); "
@@ -183,7 +185,9 @@ def _markdown(d: dict) -> str:
            f"{'one builder' if d['mode'] == 'single' else 'several slices'}, in {d['total']}.",
            f"- Agent calls: {ag['total']} of a cap of {ag['cap']}"
            f"{' over ' + str(ag['invocations']) + ' invocations' if ag['invocations'] > 1 else ''}"
-           f" ({', '.join(f'{k} {v}' for k, v in sorted(ag['by'].items()))})."]
+           f" ({', '.join(f'{k} {v}' for k, v in sorted(ag['by'].items()))}).",
+           f"- Models: {', '.join(f'{r} {m}' for r, m in d['models'].items())}"
+           f"{f'; changed {len(changed)} time' + ('s' if len(changed) > 1 else '') + ' during the run' if changed else ''}."]
     if d.get("needs_call"):
         out.append(f"- **{len(d['needs_call'])} need your call**: a fixer could not or would not change them, so another round would not settle them.")
     if d.get("manual_steps"):

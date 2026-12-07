@@ -14,6 +14,8 @@ hand-written one.
 /trowel:build docs/specs/metrics/spec.md
 /trowel:build spec.md --max-rounds 1
 /trowel:build --resume metrics-20261016-101500
+/trowel:build spec.md --model sonnet --builder-model opus
+/trowel:model --fixer-model sonnet
 ```
 
 | Flag | Default | Meaning |
@@ -22,6 +24,24 @@ hand-written one.
 | `--max-agents N` | 60 | Hard cap on agent calls. The last call is kept for the report, so a capped run still reports. |
 | `--after RUN` | none | A new run on top of a finished run's code, measured from that run's base commit, so what it left failing is still reported. |
 | `--resume RUN` | none | Continue a run from its last completed step, on its `trowel/<run>` branch. |
+| `--model M` | none | The model of every builder, fixer, spec-checker and planner. M is `opus`, `sonnet`, `haiku`, `fable` or `inherit` (the model of the session that launched the run). Works on `--resume` too. |
+| `--builder-model M`, `--fixer-model M`, `--checker-model M`, `--planner-model M` | `opus`, `opus`, `inherit`, `inherit` | One role's model; wins over `--model`. |
+
+**Changing models during a run.** `/trowel:model [--run RUN] [the model flags]` shows a run's models, or changes them
+for every agent the run has not started yet. Without `--run` it takes the latest run.
+
+- The change reaches a slice whose dependencies are still building, the next spec check and the next fix round.
+- It does not reach an agent that is already running, or one already handed to the Workflow runtime and waiting for
+  a slot (slices that start together are handed over together). A slice's own spec check, which starts the moment
+  its builder finishes, runs on the models known when that builder started.
+- The script learns of a change by asking code: every `trowel` command answers with the run's models, and before an
+  agent that starts after others have run, a clerk asks again (`trowel model --run RUN`). That is one extra clerk
+  call before the spec check of each round and before each group of slices that waited on another, counted against
+  `--max-agents` like any other. A one-builder run with nothing to fix makes six agent calls.
+- A paused run that should continue on another model needs `--resume RUN --model M`. Continuing it in place repeats
+  the agent that gave nothing exactly as it was first handed over, model included.
+- The clerks, and the finder that names an end-to-end check, always run on the session's model at low effort.
+- The report lists the models the run ended on and how many times they were changed.
 
 You need a git repository with a clean working tree, `python3`, and the project's own toolchain. trowel works on a new
 branch, `trowel/<run>`, commits there, never pushes, and never creates or moves any other branch or tag. Everything
@@ -63,7 +83,7 @@ with care. On a larger UI spec (37 requirements, seven slices) it finished unatt
 |---|---|---|
 | 1. Preflight | Seal check if the spec has one, clean tree, the spec indexed by requirement ID, build/lint/test commands from the project's files. The end-to-end check is named from the spec and the project's targets (Makefile, magefile, package.json, justfile), never the plain unit-test command. Code proves it can start: its runner on PATH, Docker when its definition uses containers, a dry start, and the build at the base commit. Where a `package.json` and its lockfile have no `node_modules` (a fresh clone or a new git worktree), it runs the lockfile install first (`npm ci` or the pnpm, yarn or bun equivalent) and notes it as a concern. Where `node_modules` is behind `package-lock.json` (a checkout that pulled a new dependency and was never re-installed), it runs `npm ci` and notes that too. A resume after a preflight stop runs the failed commands again. | code; a low-effort finder agent only when code cannot name the check |
 | 2. Plan | Code measures the spec. If one builder can carry it, there is no planner. Otherwise one planner splits it into slices by ten written rules (S1-S10, `prompts/planner.md`) and takes an inventory, per slice, of what the codebase and its declared libraries already provide. Code checks the plan (every requirement owned, no shared files, no dependency cycles, every reuse item and anchor exists) and writes each slice's brief from the spec verbatim. | code; planner only when needed |
-| 3. Build | One Opus builder per slice, test-first, each starting as soon as the slices it depends on are done. Builders use the brief's reuse list, build only what the spec asks for, run the project checks and the end-to-end check once at the end through trowel, and never wait on another agent. | builder |
+| 3. Build | One builder per slice (Opus unless another model is chosen), test-first, each starting as soon as the slices it depends on are done. Builders use the brief's reuse list, build only what the spec asks for, run the project checks and the end-to-end check once at the end through trowel, and never wait on another agent. | builder |
 | 4. Verify | **Each slice is spec-checked as soon as it lands**, while other slices are still building: old foundry's PROVE method, spec before code, plus a reuse audit (new code that re-does what already exists), a scope check (code no requirement needs) and failure states (restarts, partial writes, a remote dependency down or slow). **Code** checks everything is committed, no requirement IDs in production code, slice ownership, build, lint, the full test suite against the base, and the end-to-end check. | spec-checker per slice + code |
 | 5. Fix | One fixer per slice gets every failure and gap in one batch and stays inside the gap. A behavioural fix needs a test that fails before and passes after, which code re-runs on the pre-fix commit. Code re-checks everything; the spec-checker re-checks only the gaps it reported. At most `--max-rounds`. | fixer, then code + spec-checker |
 | 6. Report | A verdict per requirement with evidence, gaps fixed and open, a "needs your call" list for anything a fixer could not or would not change (parked after one more look confirmed it, so no further fix round is spent on it), the spec's `## Manual Steps` section carried over as written, timings and agent calls. | code |
@@ -79,6 +99,7 @@ low-effort clerk agent runs and copies back.
 | Command | What it decides |
 |---|---|
 | `args` | the flags and the run name |
+| `model` | the run's models, and a change to them for the agents not yet started |
 | `init` / `resume` | seal, clean tree, run dir, branch, spec index, commands, size, end-to-end detection and preflight / where a run left off |
 | `preflight` | the end-to-end check's needs, its dry start, a lockfile install where `node_modules` is missing, the base build |
 | `plan` | the plan obeys the rules; writes the slice briefs with their reuse lists |
@@ -90,9 +111,9 @@ low-effort clerk agent runs and copies back.
 
 | Agent | Role |
 |---|---|
-| `builder` | builds the spec or a slice, test-first, reusing what exists (Opus) |
+| `builder` | builds the spec or a slice, test-first, reusing what exists (Opus by default) |
 | `spec-checker` | spec-to-code, spec before code, assumes the code is broken; old foundry's PROVE method |
-| `fixer` | every failure and gap for its slice in one pass, with fail-before/pass-after tests (Opus) |
+| `fixer` | every failure and gap for its slice in one pass, with fail-before/pass-after tests (Opus by default) |
 
 ## Run directory
 

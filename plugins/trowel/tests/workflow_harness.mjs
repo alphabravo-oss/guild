@@ -85,6 +85,8 @@ const SCENARIOS = {
   'retry': { die: { 'build:all': 1 } },
   // No agent can run (a usage limit): the builder gives nothing three times, then the clerk does, and the run pauses.
   'outage': { die: { 'build:all': 99, 'clerk:verify:r1': 99, 'spec:r1': 99 } },
+  // The spec-checker gives nothing while every other agent answers: the run reports, and says nothing was checked.
+  'spec-died': { die: { 'spec:r1': 99 } },
   // --max-rounds 0: what round 1 finds is reported, never fixed.
   'no-rounds': { rounds: [{ failures: [], open: [gap('G-001')] }], maxRounds: 0 },
   // A split's failures and gaps go to the slices that own them.
@@ -95,7 +97,7 @@ const SCENARIOS = {
     rounds: [{ failures: [], open: [gap('G-001', { file: 'api/h.go', requirement_ids: [] }), gap('G-002', { file: 'core/x_test.go', requirement_ids: [] })] },
       { failures: [], open: [{ id: 'G-001', file: '', requirement_ids: [] }] }, { failures: [], open: [] }] },
   // The agent cap stops the run before the fixer; the report still runs.
-  capped: { rounds: [{ failures: [fail('V1-1')], open: [] }], maxAgents: 5 },
+  capped: { rounds: [{ failures: [fail('V1-1')], open: [] }], maxAgents: 6 },
   // Resumed after round 1 was checked: straight to the fixer.
   'resume-fix': { resume: { steps_done: ['init', 'preflight', 'plan', 'verify:1'], built: ['all'],
     rounds: { 1: { verify: [fail('V1-1')], spec: [gap('G-001')], fixed: false } } }, rounds: [null, { failures: [], open: [] }] },
@@ -109,6 +111,17 @@ const SCENARIOS = {
   'shares-missing': { shares: [['FR-1'], ['FR-2']], mergeMissing: [2] },
   // Resumed after the build with core's slice check already written: only api and cli are checked.
   'resume-checked': { plan: SPLIT, resume: { steps_done: ['init', 'preflight', 'plan'], built: ['core', 'api', 'cli'], slice_checks: [1] } },
+  // --model sonnet --builder-model haiku: the flags reach init, and each role runs on what code answers.
+  'models-flags': { plan: SPLIT, models: { builder: 'haiku', fixer: 'sonnet', checker: 'sonnet', planner: 'sonnet' },
+    rounds: [{ failures: [fail('V1-1')], open: [] }, { failures: [], open: [] }] },
+  // `trowel model` while core builds: the slices that start after it, the spec check and the fixer run on the new models.
+  'models-changed': { plan: SPLIT, changes: [{ builder: 'sonnet' }, { checker: 'haiku', fixer: 'fable' }],
+    rounds: [{ failures: [fail('V1-1')], open: [gap('G-001')] }, { failures: [], open: [] }] },
+  // Code cannot be asked for the models (the clerk gives nothing): the agents run on the models known so far.
+  'models-unasked': { die: { 'clerk:models': 99 } },
+  // Resumed with other models: the flags reach resume, and the fixer runs on its answer.
+  'resume-models': { models: { fixer: 'sonnet' }, resume: { steps_done: ['init', 'preflight', 'plan', 'verify:1'], built: ['all'],
+    rounds: { 1: { verify: [fail('V1-1')], spec: [gap('G-001')], fixed: false } } }, rounds: [null, { failures: [], open: [] }] },
   // Resumed after a preflight stop: the check is re-run before anything else.
   'resume-preflight': { resume: { steps_done: ['init', 'plan'], built: [] } },
 }
@@ -117,7 +130,10 @@ if (!sc) throw new Error(`unknown scenario ${scenarioName}`)
 const plan = { ...(sc.plan || SINGLE), ...(sc.shares ? { shares: sc.shares } : {}) }
 const integ = sc.integration ? { command: 'make e2e', cwd: '', exists: true } : null
 
-const events = [], labels = [], phases = [], prompts = {}, options = {}, commands = []
+const events = [], labels = [], phases = [], prompts = {}, options = {}, commands = [], ran = []
+// What every trowel command answers as the run's models: the defaults, the flags, then each scripted `trowel model` change.
+let models = { builder: 'opus', fixer: 'opus', checker: 'inherit', planner: 'inherit', ...(sc.models || {}) }
+const answer = o => JSON.stringify({ ...o, models })
 let planner = 0
 
 const cmdOf = prompt => {
@@ -138,6 +154,9 @@ const trowel = ({ name, rest }) => {
     case 'resume':
       return { ok: true, stop: '', run: 'r', run_dir: '/p/trowel-archive/r', base_commit: 'base0000000', epoch: 1, max_rounds: sc.maxRounds ?? 2,
         max_agents: sc.maxAgents ?? 60, commands: {}, integration: integ, finder: false, plan, built: [], rounds: {}, ...sc.resume }
+    case 'model':
+      if ((sc.changes || []).length) models = { ...models, ...sc.changes.shift() }
+      return { ok: true, stop: '', run: 'r', changed: {} }
     case 'preflight':
       return { ok: true, blocked: '', integration: { command: 'make test', cwd: '' }, ran: [], warnings: [] }
     case 'verify': {
@@ -157,19 +176,20 @@ const agent = async (prompt, opts = {}) => {
   const label = opts.label || '(unlabelled)'
   labels.push(label)
   prompts[label] = prompt
+  ran.push({ label, model: opts.model || '' })
   options[label] = { agentType: opts.agentType || '', model: opts.model || '', effort: opts.effort || '', phase: opts.phase || '' }
   if (opts.schema) checkSchema(opts.schema, label)
   if (sc.die && sc.die[label] > 0) { sc.die[label]--; return null }
   if (label.startsWith('clerk:')) {
     const c = cmdOf(prompt)
     commands.push({ cmd: `${c.job ? `[${c.job}] ` : ''}${c.name}${c.rest}`.trim(), calls: c.calls })
-    return { output: JSON.stringify(trowel(c)) }
+    return { output: answer(trowel(c)) }
   }
-  if (label === 'finder') return { output: JSON.stringify(sc.finderBlocked ? { ok: true, blocked: sc.finderBlocked, integration: null }
+  if (label === 'finder') return { output: answer(sc.finderBlocked ? { ok: true, blocked: sc.finderBlocked, integration: null }
     : { ok: true, blocked: '', integration: { command: 'mage metrics', cwd: '' }, warnings: [] }) }
   if (label.startsWith('plan')) {
     const errs = (sc.planErrors || [])[planner++]
-    return { output: JSON.stringify(errs ? { ok: true, passed: false, errors: errs } : { ok: true, passed: true, errors: [], warnings: [], notes: [], plan }) }
+    return { output: answer(errs ? { ok: true, passed: false, errors: errs } : { ok: true, passed: true, errors: [], warnings: [], notes: [], plan }) }
   }
   if (label.startsWith('build:')) {
     events.push(`start:${label}`)
@@ -193,6 +213,7 @@ const result = await fn(agent, parallel, pipeline, phase, log, {
   ...(sc.maxRounds !== undefined ? { max_rounds: sc.maxRounds } : {}),
   ...(sc.maxAgents !== undefined ? { max_agents: sc.maxAgents } : {}),
   resume: sc.resume ? 'r' : '',
+  ...(sc.models ? { models: sc.models } : {}),
 }, { total: null, spent: () => 0, remaining: () => Infinity }, async () => { throw new Error('nested workflows unused') })
 
-process.stdout.write(JSON.stringify({ meta, result, phases, events, labels, prompts, options, commands, schemaProblems, syntaxFile }))
+process.stdout.write(JSON.stringify({ meta, result, phases, events, labels, ran, prompts, options, commands, schemaProblems, syntaxFile }))

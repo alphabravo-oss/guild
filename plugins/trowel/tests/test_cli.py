@@ -287,3 +287,90 @@ def test_preflight_sees_node_modules_that_is_behind_the_lockfile(repo):
     write(repo, "web/node_modules/.package-lock.json", json.dumps({"packages": {
         "node_modules/left-pad": {"version": "1.3.0"}, "node_modules/@radix-ui/react-slider": {"version": "1.5.0"}}}))
     assert land.stale_installs(repo, cmds) == []
+
+
+def test_model_flags_are_checked_and_handed_to_the_workflow(repo):
+    assert "models" not in j(repo, "args", "spec.md")["args"]  # nothing asked: the run keeps its defaults
+    r = j(repo, "args", "spec.md", "--model", "sonnet", "--builder-model", "opus")
+    assert r["args"]["models"] == {"builder": "opus", "fixer": "sonnet", "checker": "sonnet", "planner": "sonnet"}
+    assert j(repo, "args", "spec.md", "--fixer-model", "haiku")["args"]["models"] == {"fixer": "haiku"}
+    assert j(repo, "args", "--resume", "r9", "--model", "fable")["args"]["models"]["checker"] == "fable"
+    bad = j(repo, "args", "spec.md", "--model", "gpt")
+    assert not bad["ok"] and "no model named gpt" in bad["stop"] and "opus, sonnet, haiku, fable, inherit" in bad["stop"]
+    assert "no model named gpt" in j(repo, "init", "--spec", "spec.md", "--run", "bad", "--checker-model", "gpt")["stop"]
+    assert not (repo / "trowel-archive" / "bad").exists()
+
+
+def test_a_run_starts_on_the_default_models_or_the_ones_asked_for(repo):
+    r = j(repo, "init", "--spec", "spec.md", "--run", "m1", "--no-branch")
+    assert r["models"] == {"builder": "opus", "fixer": "opus", "checker": "inherit", "planner": "inherit"}
+    r = j(repo, "init", "--spec", "spec.md", "--run", "m2", "--no-branch", "--builder-model", "sonnet", "--checker-model", "opus")
+    assert r["models"] == {"builder": "sonnet", "fixer": "opus", "checker": "opus", "planner": "inherit"}
+    st = load_state(repo / "trowel-archive" / "m2")
+    assert st["models"]["builder"] == "sonnet"
+    assert [e["by"] for e in st["events"] if e["step"] == "models"] == ["init"]
+
+
+def test_model_prints_a_runs_models_and_changes_them(run):
+    root, name, rdir = run
+    shown = j(root, "model", "--run", name)
+    assert shown["ok"] and shown["changed"] == {} and "applies" not in shown
+    assert shown["models"] == {"builder": "opus", "fixer": "opus", "checker": "inherit", "planner": "inherit"}
+    r = j(root, "model", "--run", name, "--builder-model", "sonnet", "--fixer-model", "opus")
+    assert r["changed"] == {"builder": ["opus", "sonnet"]}  # the fixer was on opus already
+    assert r["models"]["builder"] == "sonnet" and "from now on" in r["applies"]
+    assert load_state(rdir)["models"]["builder"] == "sonnet"
+    again = j(root, "model", "--run", name, "--builder-model", "sonnet")
+    assert again["changed"] == {} and "applies" not in again
+    everything = j(root, "model", "--run", name, "--model", "inherit")
+    assert set(everything["models"].values()) == {"inherit"} and set(everything["changed"]) == {"builder", "fixer"}
+    assert "no model named o4" in j(root, "model", "--run", name, "--model", "o4")["stop"]
+    assert "no run nope" in j(root, "model", "--run", "nope")["stop"]
+
+
+def test_model_without_a_run_takes_the_one_that_changed_last(repo):
+    assert "no run under" in j(repo, "model")["stop"]
+    j(repo, "init", "--spec", "spec.md", "--run", "older", "--no-branch")
+    j(repo, "init", "--spec", "spec.md", "--run", "newer", "--no-branch")
+    assert j(repo, "model", "--checker-model", "haiku")["run"] == "newer"
+    os.utime(repo / "trowel-archive" / "older" / "state.json")
+    r = j(repo, "model")
+    assert r["run"] == "older" and r["models"]["checker"] == "inherit"
+
+
+def test_every_command_of_a_run_answers_with_its_models_as_they_are_now(run):
+    root, name, _rdir = run
+    assert j(root, "plan", "--run", name)["models"]["builder"] == "opus"
+    j(root, "model", "--run", name, "--builder-model", "haiku")
+    # the workflow reads the change from whichever command it runs next
+    assert j(root, "plan", "--run", name)["models"]["builder"] == "haiku"
+    assert j(root, "report", "--run", name)["models"]["builder"] == "haiku"
+    assert "models" not in j(root, "args", "spec.md")
+
+
+def test_resume_takes_new_models_and_the_report_says_what_changed(run):
+    root, name, rdir = run
+    r = j(root, "resume", "--run", name, "--model", "sonnet")
+    assert r["ok"] and set(r["models"].values()) == {"sonnet"}
+    assert "no model named x" in j(root, "resume", "--run", name, "--model", "x")["stop"]
+    j(root, "model", "--run", name, "--checker-model", "inherit")
+    j(root, "report", "--run", name)
+    text = (rdir / "report.md").read_text(encoding="utf-8")
+    assert "- Models: builder sonnet, fixer sonnet, checker inherit, planner sonnet; changed 2 times during the run." in text
+    plain = j(root, "init", "--spec", "spec.md", "--run", "plain", "--no-branch", "--builder-model", "sonnet")
+    assert plain["ok"]
+    j(root, "report", "--run", "plain")
+    assert "- Models: builder sonnet, fixer opus, checker inherit, planner inherit." in (root / "trowel-archive" / "plain" / "report.md").read_text()
+
+
+def test_the_build_command_tells_the_session_how_to_change_models_mid_run():
+    """The session that launched a run is the one a person asks; its instructions must name the command and its limits."""
+    text = (PLUGIN / "commands" / "build.md").read_text(encoding="utf-8")
+    assert "model --run '<args.run>'" in text and "It is the only trowel command you run yourself" in text
+    for flag in ("--model M", "--builder-model M", "--fixer-model M", "--checker-model M", "--planner-model M"):
+        assert flag in text, flag
+    for name in ("opus", "sonnet", "haiku", "fable", "inherit"):
+        assert f"`{name}`" in text, name
+    assert "--resume <run> --model <M>" in text  # a paused run cannot switch models in place
+    model = (PLUGIN / "commands" / "model.md").read_text(encoding="utf-8")
+    assert 'scripts/trowel" --root "${CLAUDE_PROJECT_DIR:-$PWD}" model $ARGUMENTS' in model
