@@ -166,6 +166,28 @@ def index_text(text: str) -> dict:
 GLOBAL_TITLE = re.compile(r"invariant|constraint|mandatory|non-functional|global|out of scope", re.IGNORECASE)
 
 
+TRANSCRIPT_NOTE = (
+    "\n\n## Interview transcript\n\n"
+    "The interview this spec cites (`[from A-NNN]`, `[derived from A-NNN]`) is in `transcript.md` beside this file.\n"
+    "The requirements above are complete without it: open it only to resolve a citation.\n"
+)
+
+
+def split_transcript(text: str) -> tuple[str, str]:
+    """(the spec without its transcript appendix, the appendix).
+
+    A forge spec ends with ``## Appendix: Interview Transcript``, the whole
+    interview pasted in: about half the file on real specs. No requirement is
+    defined there (the index skips it), yet every agent told to read the spec
+    reads it too. The run keeps the appendix as its own file, and the spec the
+    agents read ends with a note saying where it is. A spec with no appendix
+    comes back unchanged, with an empty second part."""
+    m = re.search(r"^##\s+Appendix:\s*Interview\s+Transcript\b", text, re.MULTILINE | re.IGNORECASE)
+    if not m:
+        return text, ""
+    return text[: m.start()].rstrip("\n") + TRANSCRIPT_NOTE, text[m.start():]
+
+
 def global_sections(text: str) -> str:
     """Verbatim ``##`` sections whose title names rules that bind every slice
     (global invariants, constraints, mandatory rules, out of scope). Every

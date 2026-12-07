@@ -31,6 +31,27 @@ def test_init_measures_plans_single_and_runs_preflight(repo):
     assert not again["ok"] and "--resume r1" in again["stop"]
 
 
+def test_init_keeps_the_interview_transcript_out_of_the_spec_the_agents_read(repo):
+    spec = (repo / "spec.md").read_text(encoding="utf-8")
+    appendix = "## Appendix: Interview Transcript\n\n## Q-001\nWhich one?\n\n## A-001\nthe first\n"
+    write(repo, "spec.md", spec.rstrip("\n") + "\n\n" + appendix)
+    git(repo, "add", "-A"); git(repo, "commit", "-qm", "transcript")
+    r = j(repo, "init", "--spec", "spec.md", "--run", "t1")
+    assert r["ok"] and r["ids"] == 3
+    rdir = repo / "trowel-archive" / "t1"
+    stored = (rdir / "spec.md").read_text(encoding="utf-8")
+    assert "Appendix: Interview Transcript" not in stored and "## A-001" not in stored
+    assert stored.startswith(spec.rstrip("\n")) and "`transcript.md` beside this file" in stored
+    assert (rdir / "transcript.md").read_text(encoding="utf-8") == appendix
+    # A spec with no appendix is stored as written, with no transcript file.
+    plain = repo / "trowel-archive" / "r0"
+    git(repo, "checkout", "-q", "-")
+    write(repo, "spec.md", spec)
+    git(repo, "add", "-A"); git(repo, "commit", "-qm", "plain")
+    assert j(repo, "init", "--spec", "spec.md", "--run", "r0")["ok"]
+    assert (plain / "spec.md").read_text(encoding="utf-8") == spec and not (plain / "transcript.md").exists()
+
+
 def test_init_stops_on_a_dirty_tree_a_missing_spec_or_no_requirements(repo):
     write(repo, "calc.py", "changed\n")
     assert "uncommitted changes" in j(repo, "init", "--spec", "spec.md", "--run", "a")["stop"]
