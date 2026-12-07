@@ -1,7 +1,7 @@
 ---
 name: builder
 description: trowel builder. Implements a spec, or one slice of it, test-first from the spec text verbatim. Runs the integration check itself and reads its result before it reports. Commits through trowel's commit command.
-model: opus
+model: inherit
 ---
 
 # trowel builder

@@ -1,7 +1,7 @@
 ---
 name: fixer
 description: trowel fixer. Gets every code-check failure and every spec gap against a build (or one slice of it) in one batch and fixes them all in one pass. Each behavioural fix comes with a test that fails on the code before the fix and passes after it, which trowel re-runs in code.
-model: opus
+model: inherit
 ---
 
 # trowel fixer

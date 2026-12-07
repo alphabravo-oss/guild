@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """trowel's code steps, one command each. Every command prints one JSON line.
 
-    trowel args        SPEC [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN]
-    trowel init        --spec PATH --run NAME [--max-rounds N] [--max-agents N] [--no-branch]
+    trowel args        SPEC [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN] [MODELS]
+    trowel init        --spec PATH --run NAME [--max-rounds N] [--max-agents N] [--no-branch] [MODELS]
+    trowel model       [--run NAME] [MODELS]
     trowel preflight   --run NAME [--command CMD [--cwd DIR] [--need CMD ...] | --none]
     trowel plan        --run NAME
     trowel commit      --run NAME --as ACTOR [--also SLICES] (-m MESSAGE | -F FILE) [PATH ...]
@@ -10,9 +11,17 @@
     trowel checks      --run NAME
     trowel verify      --run NAME --round N
     trowel merge-spec  --run NAME --parts N
-    trowel resume      --run NAME
+    trowel resume      --run NAME [MODELS]
     trowel report      --run NAME
     trowel index       --spec PATH
+
+MODELS is any of --model M (every role) and --builder-model, --fixer-model,
+--checker-model, --planner-model M (one role, over --model); M is opus,
+sonnet, haiku, fable or inherit (the model of the session that launched the
+run). `trowel model` with none of them prints the run's models; with any, it
+changes them for every agent the run has not started yet. Without --run it
+takes the run whose state changed last. Every command of a run prints the
+run's models as "models", which is how the workflow learns of a change.
 
 Global: --root DIR (the project; default the current directory), --job KEY
 and --calls JSON. With --job the command runs detached and this process waits
@@ -45,7 +54,8 @@ import land  # noqa: E402
 import report  # noqa: E402
 import seal  # noqa: E402
 import spec_index  # noqa: E402
-from common import ARCHIVE, branch_and_tag_refs, git, head, load_state, mark, read_json, run_dir, tree_key, update_state, write_json  # noqa: E402
+from common import (ARCHIVE, MODEL_NAMES, ROLES, branch_and_tag_refs, git, head, load_state, mark, models_of,  # noqa: E402
+                    read_json, run_dir, tree_key, update_state, write_json)
 
 
 def _slug(text: str) -> str:
@@ -57,10 +67,68 @@ def run_name(spec: str) -> str:
     return f"{_slug(p.parent.name if p.stem.lower() in ('spec', 'readme') else p.stem)}-{datetime.now():%Y%m%d-%H%M%S}"
 
 
+def _model_flags(s) -> None:
+    s.add_argument("--model", default="")
+    for role in ROLES:
+        s.add_argument(f"--{role}-model", default="")
+
+
+def _models_asked(a) -> tuple[dict, str]:
+    """(the model each role was given on the command line, what is wrong with them): --model is every role's, a role's own flag wins."""
+    asked = {role: getattr(a, f"{role}_model") or a.model for role in ROLES if getattr(a, f"{role}_model") or a.model}
+    bad = sorted({m for m in asked.values() if m not in MODEL_NAMES})
+    return asked, f"no model named {', '.join(bad)}: give one of {', '.join(MODEL_NAMES)}" if bad else ""
+
+
+def _set_models(st: dict, asked: dict, by: str) -> dict:
+    """Record the models a person asked for in the run's state; returns the roles whose model changed, as [from, to].
+
+    ``by`` is the command that asked: init's choice is how the run started, any later one is a change during it."""
+    before = models_of(st)
+    changed = {role: [before[role], m] for role, m in asked.items() if before[role] != m}
+    st["models"] = {**before, **asked}
+    if changed:
+        mark(st, "models", "set", changed=changed, by=by)
+    return changed
+
+
+def cmd_model(root: Path, a) -> dict:
+    """Print a run's models, or change them for every agent the run has not started yet."""
+    run = a.run
+    if not run:
+        states = sorted((root / ARCHIVE).glob("*/state.json"), key=lambda p: p.stat().st_mtime)
+        if not states:
+            return {"ok": False, "stop": f"no run under {root / ARCHIVE}"}
+        run = states[-1].parent.name
+    rdir = run_dir(root, run)
+    if not (rdir / "state.json").exists():
+        return {"ok": False, "stop": f"no run {run} under {root / ARCHIVE}"}
+    asked, wrong = _models_asked(a)
+    if wrong:
+        return {"ok": False, "stop": wrong}
+    changed = {}
+    if asked:
+        with update_state(rdir) as st:
+            changed = _set_models(st, asked, "model")
+    state = load_state(rdir)
+    out = {"ok": True, "stop": "", "run": run, "models": models_of(state), "changed": changed}
+    if changed:
+        out["applies"] = ("to every agent the run starts from now on: a slice whose dependencies are still building, the next "
+                          "spec check and the next fix round. An agent that is already running, or already handed to the "
+                          "runtime and waiting for a slot, keeps the model it was given."
+                          + (" The run has already reported; a run after it starts from its own flags."
+                             if "report" in (state.get("steps_done") or []) else ""))
+    return out
+
+
 def cmd_args(root: Path, a) -> dict:
     """/trowel:build's arguments, parsed by code, with the roots and run name the workflow needs."""
     if not a.spec and not a.resume:
-        return {"ok": False, "stop": "usage: /trowel:build <spec> [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN]"}
+        return {"ok": False, "stop": "usage: /trowel:build <spec> [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN] "
+                                     "[--model M] [--builder-model M] [--fixer-model M] [--checker-model M] [--planner-model M]"}
+    models, wrong = _models_asked(a)
+    if wrong:
+        return {"ok": False, "stop": wrong}
     if a.max_rounds < 0:
         return {"ok": False, "stop": "--max-rounds must be 0 or more"}
     if a.max_agents < 4:
@@ -74,7 +142,7 @@ def cmd_args(root: Path, a) -> dict:
     return {"ok": True, "stop": "", "args": {
         "plugin_root": str(Path(__file__).resolve().parents[1]), "project_root": str(root), "spec": a.spec or "",
         "run": a.resume or run_name(str((root / a.spec).resolve())), "max_rounds": a.max_rounds, "max_agents": a.max_agents, "resume": a.resume,
-        "after": a.after}}
+        "after": a.after, **({"models": models} if models else {})}}
 
 
 def _plan_summary(state: dict, rdir: Path) -> dict | None:
@@ -96,6 +164,8 @@ def cmd_init(root: Path, a) -> dict:
     spec = spec if spec.is_absolute() else root / spec
     if not spec.is_file():
         return {"ok": False, "stop": f"no spec at {spec}"}
+    if _models_asked(a)[1]:
+        return {"ok": False, "stop": _models_asked(a)[1]}
     sl = seal.check(spec)
     if sl["status"] == "broken":
         return {"ok": False, "stop": f"the spec's seal does not hold: {sl['message']}", "seal": sl}
@@ -163,6 +233,7 @@ def cmd_init(root: Path, a) -> dict:
                    "measure": size, "integration_asked": found["asked"], "integration": found["found"],
                    "untracked_at_start": untracked, "refs_at_start": branch_and_tag_refs(root), "concerns": list(warnings), "resumes": 0})
         mark(st, "init")
+        _set_models(st, _models_asked(a)[0], "init")
         if size["fits"]:
             st["plan"] = gates.single_plan(index)
             mark(st, "plan", by="measure")
@@ -261,9 +332,13 @@ def cmd_resume(root: Path, a, rdir: Path) -> dict:
     branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
     if branch != state.get("branch"):
         return {"ok": False, "stop": f"run {a.run} builds on branch {state.get('branch')}; check it out first (now on {branch})"}
+    asked, wrong = _models_asked(a)
+    if wrong:
+        return {"ok": False, "stop": wrong}
     with update_state(rdir) as st:
         st["resumes"] = int(st.get("resumes") or 0) + 1
         epoch = st["resumes"]
+        _set_models(st, asked, "resume")
     done = state.get("steps_done") or []
     rounds = {}
     for n in sorted(int(s.split(":")[1]) for s in done if s.startswith("verify:")):
@@ -294,6 +369,8 @@ def _dispatch(root: Path, a) -> dict:
         return cmd_init(root, a)
     if a.cmd == "index":
         return spec_index.index_file(Path(a.spec))
+    if a.cmd == "model":
+        return cmd_model(root, a)
     rdir = run_dir(root, a.run)
     if not (rdir / "state.json").exists():
         return {"ok": False, "stop": f"no run {a.run} under {root / ARCHIVE}"}
@@ -331,6 +408,7 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--max-agents", type=int, default=60)
     s.add_argument("--resume", default="")
     s.add_argument("--after", default="")
+    _model_flags(s)
     s = sub.add_parser("init")
     s.add_argument("--spec", required=True)
     s.add_argument("--run", required=True)
@@ -338,10 +416,17 @@ def _parser() -> argparse.ArgumentParser:
     s.add_argument("--max-agents", type=int, default=60)
     s.add_argument("--no-branch", action="store_true")
     s.add_argument("--after", default="")
+    _model_flags(s)
     s = sub.add_parser("index")
     s.add_argument("--spec", required=True)
     for name in ("resume", "integration", "checks", "report", "plan"):
-        sub.add_parser(name).add_argument("--run", required=True)
+        s = sub.add_parser(name)
+        s.add_argument("--run", required=True)
+        if name == "resume":
+            _model_flags(s)
+    s = sub.add_parser("model")
+    s.add_argument("--run", default="")
+    _model_flags(s)
     s = sub.add_parser("preflight")
     s.add_argument("--run", required=True)
     s.add_argument("--command", default="")
@@ -432,6 +517,12 @@ def main(argv: list[str]) -> int:
             result = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
         if os.environ.get("TROWEL_JOB_OUT"):
             write_json(Path(os.environ["TROWEL_JOB_OUT"]), result)
+    # Every answer about a run carries the run's models, read now: the workflow has no other way to learn of a change.
+    run = getattr(a, "run", None)
+    if run and isinstance(result, dict) and not result.get("pending") and "models" not in result:
+        state = load_state(run_dir(root, run))
+        if state:
+            result["models"] = models_of(state)
     print(json.dumps(result, separators=(",", ":")))
     return 0
 

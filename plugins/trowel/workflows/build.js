@@ -22,6 +22,11 @@ let MAX_ROUNDS = Number.isInteger(A.max_rounds) && A.max_rounds >= 0 ? A.max_rou
 let CAP = Number.isInteger(A.max_agents) && A.max_agents >= 4 ? A.max_agents : 60
 const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`
 const T = `${q(`${PLUGIN}/scripts/trowel`)} --root ${q(ROOT)}`, RR = `--run ${q(RUN)}`
+// The model of each role. Code owns the choice (the flags, then `trowel model` during the run) and every command's
+// answer carries it; an agent's options name its role and the model is looked up as the agent is handed over.
+const MF = Object.entries(A.models || {}).map(([r, m]) => ` --${r}-model ${q(m)}`).join('')
+let MODELS = { builder: 'opus', fixer: 'opus' }, STALE = false, asking = null // STALE: an agent has run since code was last asked
+const modelOf = role => MODELS[role] && MODELS[role] !== 'inherit' ? { model: MODELS[role] } : {}
 
 let RDIR = '', EPOCH = 0, BASE = '', COMMANDS = {}, INTEG = null, PLAN = null, SPLIT = false, slice = {}, R = 0
 const concerns = [], timeline = [], calls = { total: 0, by: {} }, died = [] // died: agents that gave nothing after every retry
@@ -35,10 +40,11 @@ const result = (status, message, extra) => ({ status, message, run: RUN, run_dir
 const call = async (kind, prompt, opts, last) => {
   if (calls.total >= CAP - (last ? 0 : 1)) throw new Stop('capped', `the run reached its cap of ${CAP} agent calls`)
   calls.total++; calls.by[kind] = (calls.by[kind] || 0) + 1
+  const { role, ...rest } = opts; if (role) STALE = true
   // agent() gives null when the agent dies on an API error (a usage limit, an outage). Try again before giving it up:
   // a retry is the same call, so it is not counted against the cap.
   for (let i = 0, err; ; i++) {
-    const r = await agent(prompt, opts).catch(e => { err = e; return null })
+    const r = await agent(prompt, { ...rest, ...(role ? modelOf(role) : {}) }).catch(e => { err = e; return null })
     if (r) return r
     if (i === RETRIES) { died.push(opts.label); if (err) throw err; return null }
     note(`${opts.label} returned nothing; trying it again (${i + 1} of ${RETRIES})`)
@@ -71,6 +77,7 @@ const parse = (label, r) => {
   let out
   try { out = JSON.parse(String(r.output).trim()) } catch (e) { throw new Stop('error', `${label}: the command printed no JSON: ${String(r.output).slice(0, 300)}`) }
   if (out.ok === false && out.error) throw new Stop('error', `${label}: ${out.error}`)
+  if (out.models) { MODELS = out.models; STALE = false }
   return out
 }
 const wait = 'It prints one JSON line. If that line contains "pending": true, run the exact same command again, and keep doing so until it prints a line without "pending". Put the final line, exactly as printed, in output.'
@@ -81,6 +88,10 @@ const clerk = async (label, ph, command, job, last) => parse(label, await call('
     ${T}${counted(last)}${job ? ` --job ${job}-e${EPOCH}` : ''} ${command}
 
 ${wait}`, { label: `clerk:${label}`, phase: ph, schema: LINE, effort: 'low' }, last))
+
+// A person may change the models while agents work. Before an agent that starts after others have run, code is asked
+// again, once for all that start together; when it cannot be asked the agent runs on the models known so far.
+const fresh = ph => STALE ? (asking = asking || clerk('models', ph, `model ${RR}`).catch(() => null).finally(() => { asking = null })) : null
 
 const ctx = () => `Project root: ${ROOT}
 Run directory: ${RDIR}
@@ -103,8 +114,8 @@ const finish = async forced => {
 try {
   // ------------------------------------------------------------------ Preflight
   phase('Preflight')
-  const st = RESUME ? await clerk('resume', 'Preflight', `resume ${RR}`)
-    : await clerk('init', 'Preflight', `init --spec ${q(A.spec || '')} ${RR} --max-rounds ${MAX_ROUNDS} --max-agents ${CAP}${A.after ? ` --after ${q(A.after)}` : ''}`, 'init')
+  const st = RESUME ? await clerk('resume', 'Preflight', `resume ${RR}${MF}`)
+    : await clerk('init', 'Preflight', `init --spec ${q(A.spec || '')} ${RR} --max-rounds ${MAX_ROUNDS} --max-agents ${CAP}${A.after ? ` --after ${q(A.after)}` : ''}${MF}`, 'init')
   if (st.stop) return result('stopped', st.stop)
   RDIR = st.run_dir; EPOCH = st.epoch || 0; BASE = st.base_commit; COMMANDS = st.commands || {}; INTEG = st.integration || null
   if (RESUME) { MAX_ROUNDS = st.max_rounds; CAP = st.max_agents }
@@ -133,7 +144,7 @@ Use --none only when the spec asks for no check that can be run. ${wait}`, { lab
       gate = parse(`plan:${attempt}`, await call('planner', `Read ${PLUGIN}/prompts/planner.md and follow it: it is your instruction. The spec did not fit one builder: ${JSON.stringify(st.measure || {})}.
 ${ctx()}
 Write ${RDIR}/plan.json. Check it with: ${T} plan ${RR}${attempt ? `\n\nYour plan.json failed trowel's check. Fix every one of these:\n${gate.errors.map(e => `- ${e}`).join('\n')}` : ''}
-When the check prints "passed": true, or you cannot make it pass, put its last JSON line, exactly as printed, in output.`, { label: `plan${attempt ? ':rev1' : ''}`, phase: 'Plan', schema: LINE }))
+When the check prints "passed": true, or you cannot make it pass, put its last JSON line, exactly as printed, in output.`, { label: `plan${attempt ? ':rev1' : ''}`, phase: 'Plan', role: 'planner', schema: LINE }))
     }
     if (!gate.passed) return result('blocked', `the plan still failed trowel's check after one revision:\n${(gate.errors || []).map(e => `- ${e}`).join('\n')}`)
     ;[...(gate.warnings || []), ...(gate.notes || [])].forEach(concern)
@@ -151,7 +162,7 @@ When the check prints "passed": true, or you cannot make it pass, put its last J
     : ids ? `Judge only these requirements, share ${k} of ${PLAN.shares.length}; other checkers judge the rest at the same time: ${ids.join(', ')}.${k === 1 ? ' You also own the displacement audit.' : ' Skip the displacement audit; share 1 owns it.'}` : 'Check every requirement in the spec against the code, in one pass.'}
 ${ctx()}
 The code this build added or changed: git diff ${BASE}..HEAD.
-Write your result to ${RDIR}/checks/spec-r${rnd}${k ? `-${k}` : ''}.json.`, { label: `spec:r${rnd}${sid ? `:${sid}` : k ? `:${k}` : ''}`, phase: 'Verify', agentType: 'trowel:spec-checker', effort: 'max', schema: GAPS })
+Write your result to ${RDIR}/checks/spec-r${rnd}${k ? `-${k}` : ''}.json.`, { label: `spec:r${rnd}${sid ? `:${sid}` : k ? `:${k}` : ''}`, phase: 'Verify', agentType: 'trowel:spec-checker', role: 'checker', effort: 'max', schema: GAPS })
   const checked = SPLIT ? PLAN.slices.filter(x => x.requirement_ids.length).map(x => x.id) : [], partOf = id => checked.indexOf(id) + 1
   const landed = {}, sliceCheck = id => (landed[id] = landed[id] || (!checked.includes(id) || (st.slice_checks || []).includes(partOf(id)) ? Promise.resolve(true) : specCheck(1, null, partOf(id), slice[id].requirement_ids, id)))
   const shares = SPLIT ? checked : PLAN.shares || [], firstCheck = async () => { if (shares.length < 2) return specCheck(1)
@@ -164,12 +175,13 @@ Write your result to ${RDIR}/checks/spec-r${rnd}${k ? `-${k}` : ''}.json.`, { la
   const built = new Set(st.built || [])
   const job = {} // a slice starts once its own dependencies are built, not its whole wave; waves are in dependency order
   for (const id of PLAN.waves.flat()) job[id] = built.has(id) ? Promise.resolve() : Promise.all((slice[id].depends_on || []).map(d => job[d])).then(async () => {
+    await fresh('Build')
     const r = await soft('builder', `${SPLIT ? `Build slice ${id} (${slice[id].title}). Your brief: ${slice[id].brief}. The whole spec, for context only: ${RDIR}/spec.md.`
       : `Build the whole spec: ${RDIR}/spec.md is your brief, verbatim.${slice[id].brief ? ` The planner's code anchors and patterns are in ${slice[id].brief}.` : ''}`}
 ${ctx()}
 ${integLine(`integ-${id}`)}
 Commit with: ${T} commit ${RR} --as ${id} -m "<message>" [files or directories...]${SPLIT ? `
-Other slices may be building in this tree at the same time; you own only: ${slice[id].files.join(', ')}.` : ''}`, { label: `build:${id}`, phase: 'Build', agentType: 'trowel:builder', model: 'opus', schema: BUILDER })
+Other slices may be building in this tree at the same time; you own only: ${slice[id].files.join(', ')}.` : ''}`, { label: `build:${id}`, phase: 'Build', agentType: 'trowel:builder', role: 'builder', schema: BUILDER })
     if (r && r.status !== 'complete') concern(`builder of ${id} reported ${r.status}: ${[r.notes, ...(r.needs_files || [])].filter(Boolean).join('; ')}`)
     if (SPLIT) sliceCheck(id) // started, not awaited: slices that depend on this one start now
   })
@@ -190,6 +202,7 @@ Other slices may be building in this tree at the same time; you own only: ${slic
   for (R = 1; ; R++) {
     const rd = rounds[R] || {}
     phase('Verify')
+    if (!rd.spec && (R === 1 || live.length)) await fresh('Verify') // a spec check starts beside the code check, after builders or fixers ran
     const [v, s] = await all([
       () => rd.verify ? { failures: rd.verify, stuck_gaps: rd.stuck } : clerk(`verify:r${R}`, 'Verify', `verify ${RR} --round ${R}`, `verify-r${R}`),
       () => rd.spec ? { open: rd.spec } : R > 1 && !live.length ? { open: [] } : R > 1 ? specCheck(R, live) : firstCheck(),
@@ -213,7 +226,7 @@ ${ctx()}
 ${integLine(`integ-fix-${sid}-r${R}`)}
 Commit with: ${T} commit ${RR} --as fix:${sid}${free.length ? ` --also ${free.join(',')}` : ''} -m "<message>" [files or directories...]${free.length ? `
 No fixer works on slices ${free.join(', ')} this round, so you may also commit their files.` : ''}
-Write ${RDIR}/fixes/r${R}-${sid}.json.`, { label: `fix:${sid}:r${R}`, phase: 'Fix', agentType: 'trowel:fixer', model: 'opus', schema: FIXER })))
+Write ${RDIR}/fixes/r${R}-${sid}.json.`, { label: `fix:${sid}:r${R}`, phase: 'Fix', agentType: 'trowel:fixer', role: 'fixer', schema: FIXER })))
   }
   return await finish()
 } catch (e) {

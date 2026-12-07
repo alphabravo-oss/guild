@@ -148,6 +148,18 @@ def update_state(rdir: Path):
         write_json(path, state)
 
 
+# The agents whose model a person can choose, with the model each runs on when nobody chose. "inherit" is the
+# model of the session that launched the run.
+ROLES = ("builder", "fixer", "checker", "planner")
+DEFAULT_MODELS = {"builder": "opus", "fixer": "opus", "checker": "inherit", "planner": "inherit"}
+MODEL_NAMES = ("opus", "sonnet", "haiku", "fable", "inherit")
+
+
+def models_of(state: dict) -> dict:
+    """The model of every role in this run: what a person chose, over the defaults."""
+    return {**DEFAULT_MODELS, **{r: m for r, m in (state.get("models") or {}).items() if r in ROLES}}
+
+
 def mark(state: dict, step: str, event: str = "done", **extra) -> None:
     """Record a step event with a timestamp; 'done' also adds the step to steps_done."""
     state.setdefault("events", []).append({"step": step, "event": event, "at": now(), **extra})

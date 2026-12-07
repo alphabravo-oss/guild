@@ -1,6 +1,6 @@
 ---
 description: "Build a spec with trowel: one builder, a code check and a spec-to-code check, capped fix rounds"
-argument-hint: "<spec> [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN]"
+argument-hint: "<spec> [--max-rounds N] [--max-agents N] [--after RUN] [--resume RUN] [--model M] [--builder-model M] [--fixer-model M] [--checker-model M] [--planner-model M]"
 allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/scripts/trowel:*)", "Read", "Workflow"]
 disable-model-invocation: "true"
 ---
@@ -32,7 +32,7 @@ installed plugin lives in the plugin cache. The name is the plugin namespace plu
 Then say one line and wait; do not poll:
 
 ```
-trowel is building <spec> as run <args.run> (workflow <runId>). If agents stop answering it pauses and can be continued here; from another session, /trowel:build --resume <args.run>.
+trowel is building <spec> as run <args.run> (workflow <runId>). If agents stop answering it pauses and can be continued here; from another session, /trowel:build --resume <args.run>. /trowel:model changes the models of the agents it has not started yet.
 ```
 
 ## 3. When it returns
@@ -59,6 +59,10 @@ and `died` when it is `paused`.
   that gave nothing runs again, and the run goes on from there. If that call is refused, or the session is a new one
   (the run id is gone), fall back to `/trowel:build --resume <run>`, which continues from the last completed step
   and runs again any builder or fix round an agent dropped out of. Do not continue on your own; wait for the user.
+  **When the user wants to continue on another model** (the paused one hit its limit), continuing in place cannot do
+  it: the agent that gave nothing runs again exactly as it was first handed over. Use
+  `/trowel:build --resume <run> --model <M>` (or a role's own flag) instead, which starts the workflow afresh from the
+  run's record with the new models.
 - `error`: show `message` and the last lines of `timeline`. A rerun with `--resume <run>` continues from the last
   completed step.
 
