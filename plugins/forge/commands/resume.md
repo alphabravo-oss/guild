@@ -98,7 +98,7 @@ When the user says "done", "finalize", "finished", or similar:
 ### FINALIZATION SEQUENCE:
 1. Write the final markdown spec file
 2. Write the JSON spec file
-3. Write the progress file with all phases marked as [PENDING]
+3. Write the progress file with one line per user story marked as [PENDING]
 4. Delete the state file (.claude/forge-{slug}.md)
 5. Output `<promise>SPEC FORGED</promise>`
 6. STOP IMMEDIATELY — do not continue with any other actions
