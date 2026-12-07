@@ -75,6 +75,8 @@ the cross-slice contract, code anchors and a pattern to mirror). The spec is the
   shell arrays, no zsh expansion flags such as `${(f)...}`, no `eval`, no `sh -c "$var"`, no file list built by
   command substitution. A command the permission check cannot read stops the whole build to ask a person, and
   when nobody answers it is refused.
+- **The spec's `## Manual Steps` section is not yours.** It lists what a person does (another system's administrator,
+  a credential, a deploy). Do not attempt those steps or fake their result; build so that they can be done.
 - **Requirement IDs stay out of production code.** IDs such as FR-003 may appear in test names and docs, never in
   production code or its comments. The verify step greps your diff for them.
 - **Your files only (split builds).** If the work needs a file you do not own, do not edit it: report `blocked` and

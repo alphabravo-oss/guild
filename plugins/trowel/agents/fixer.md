@@ -86,6 +86,8 @@ Write `fixes/r<round>-<slice>.json` in the run directory, then return the struct
            {"item": "V1-2", "outcome": "fixed", "note": "the suite scraped once before Start set the gauge; it now polls"}]}
 ```
 
-`outcome` is `fixed`, `disputed` or `blocked`. For a behavioural gap, `test_command` runs only the new test and exits
+`outcome` is `fixed`, `disputed` or `blocked`. A `disputed` or `blocked` item needs its reason in `note`: the next round
+takes one more look at it (the spec checker re-judges a gap with your note in front of it; code re-runs a failing check),
+and if it still stands it is parked for a person and no later fixer is sent to it. Without a reason it comes back to a fixer. For a behavioural gap, `test_command` runs only the new test and exits
 non-zero when it fails. Failures and non-behavioural gaps need no test entry: the next code check and re-check judge
 them.

@@ -137,7 +137,7 @@ When the check prints "passed": true, or you cannot make it pass, put its last J
   // ------------------------------------------------- Spec checks (defined before Build: a slice is checked the moment it lands)
   // A split build checks each slice as soon as its builder finishes, while the other slices are still building, on the
   // requirements it owns; a single build checks once, in shares when the spec is large. Either way code joins the files.
-  const specCheck = (rnd, recheck, k, ids, sid) => soft('spec-checker', `${recheck ? `Re-check only these gaps after fix round ${rnd - 1}: ${recheck.map(g => g.id).join(', ')}. Each is defined in ${RDIR}/checks/spec-r1.json.`
+  const specCheck = (rnd, recheck, k, ids, sid) => soft('spec-checker', `${recheck ? `Re-check only these gaps after fix round ${rnd - 1}: ${recheck.map(g => g.id).join(', ')}. Each is defined in ${RDIR}/checks/spec-r1.json. Where a fixer disputed a gap or reported it blocked, its reason is in ${RDIR}/fixes/r${rnd - 1}-*.json: read it and rule on the gap yourself, from the spec and the code.`
     : sid ? `Judge only the requirements slice ${sid} owns; its builder has just finished and other slices may still be building: ${ids.join(', ')}. You also own the displacement audit for this slice's files: ${slice[sid].files.join(', ')}.`
     : ids ? `Judge only these requirements, share ${k} of ${PLAN.shares.length}; other checkers judge the rest at the same time: ${ids.join(', ')}.${k === 1 ? ' You also own the displacement audit.' : ' Skip the displacement audit; share 1 owns it.'}` : 'Check every requirement in the spec against the code, in one pass.'}
 ${ctx()}
@@ -177,23 +177,27 @@ Other slices may be building in this tree at the same time; you own only: ${slic
     ;(by[s.id] = by[s.id] || []).push(x.id); return by }, {})
   const known = {} // a gap keeps the file and requirements round 1 gave it: a re-check's reply may leave them out
   const rounds = st.rounds || {}
-  let open = []
+  let open = [], live = [], parked = [] // parked: a fixer could not or would not fix it, and one more look left it standing
   for (R = 1; ; R++) {
     const rd = rounds[R] || {}
     phase('Verify')
     const [v, s] = await all([
-      () => rd.verify ? { failures: rd.verify } : clerk(`verify:r${R}`, 'Verify', `verify ${RR} --round ${R}`, `verify-r${R}`),
-      () => rd.spec ? { open: rd.spec } : R > 1 && !open.length ? { open: [] } : R > 1 ? specCheck(R, open) : firstCheck(),
+      () => rd.verify ? { failures: rd.verify, stuck_gaps: rd.stuck } : clerk(`verify:r${R}`, 'Verify', `verify ${RR} --round ${R}`, `verify-r${R}`),
+      () => rd.spec ? { open: rd.spec } : R > 1 && !live.length ? { open: [] } : R > 1 ? specCheck(R, live) : firstCheck(),
     ])
     const failures = v.failures || []
-    if (s) open = (s.open || []).map(g => known[g.id] || (known[g.id] = g))
+    if (s) open = [...parked, ...(s.open || []).map(g => known[g.id] || (known[g.id] = g)).filter(g => !parked.some(p => p.id === g.id))]
+    const stuck = v.stuck_gaps || {} // a re-check answers only for the gaps it was given; parked ones stay open without one
+    parked = open.filter(g => stuck[g.id]); live = open.filter(g => !stuck[g.id])
+    const liveFails = failures.filter(f => !f.parked), held = [...failures.filter(f => f.parked), ...parked].map(x => x.id)
+    if (held.length) note(`round ${R}: parked for a person, no further fix rounds: ${held.join(', ')}`)
     else concern(`the spec check of round ${R} produced nothing; ${R === 1 ? 'requirements are reported unchecked' : 'its gaps keep their last status'}`)
     note(`round ${R}: ${failures.length} code-check failures, ${open.length} open gaps`)
-    if (!failures.length && !open.length) break
+    if (!liveFails.length && !live.length) { if (held.length) concern(`parked after a fixer could not or would not fix them, and a second look left them standing: ${held.join(', ')}; they are in the report for your call`); break }
     if (R > MAX_ROUNDS) { concern(`after ${MAX_ROUNDS} fix rounds these remain: ${[...failures, ...open].map(x => x.id).join(', ')}`); break }
     if (rd.fixed) continue
     phase('Fix')
-    const by = assign([...failures, ...open]), free = SPLIT ? PLAN.slices.map(x => x.id).filter(id => !by[id]) : []
+    const by = assign([...liveFails, ...live]), free = SPLIT ? PLAN.slices.map(x => x.id).filter(id => !by[id]) : []
     await all(Object.entries(by).map(([sid, ids]) => () => soft('fixer', `Fix every one of these${SPLIT ? ` against slice ${sid}` : ''}: ${ids.join(', ')}.
 Failures (V${R}-n), with the commands' output: ${RDIR}/checks/verify-r${R}.json. Gaps (G-n): ${RDIR}/checks/spec-r1.json${R > 1 ? `, with this round's re-check evidence in ${RDIR}/checks/spec-r${R}.json` : ''}.${SPLIT ? ` Your slice's brief: ${slice[sid].brief}` : ''}
 ${ctx()}

@@ -76,6 +76,11 @@ const SCENARIOS = {
   // Nothing ever goes away: two fix rounds, a third check, then the report.
   'round-cap': { rounds: [{ failures: [fail('V1-1')], open: [gap('G-001')] }, { failures: [fail('V2-1')], open: [gap('G-001')] },
     { failures: [fail('V3-1')], open: [gap('G-001')] }] },
+  // Round 1's fixer could not fix V1-1 or G-001. Round 2 still finds both, so they are parked: its fixer gets only G-002,
+  // round 3 re-checks only G-002, and with nothing but parked items left the run reports with a fix round to spare.
+  parked: { maxRounds: 5, rounds: [{ failures: [fail('V1-1')], open: [gap('G-001'), gap('G-002')] },
+    { failures: [fail('V2-1', { parked: { outcome: 'blocked', note: 'n', round: 1 } })], open: [gap('G-001'), gap('G-002')], stuck: { 'G-001': { outcome: 'blocked', note: 'n', round: 1 } } },
+    { failures: [fail('V3-1', { parked: { outcome: 'blocked', note: 'n', round: 1 } })], open: [], stuck: { 'G-001': { outcome: 'blocked', note: 'n', round: 1 } } }] },
   // --max-rounds 0: what round 1 finds is reported, never fixed.
   'no-rounds': { rounds: [{ failures: [], open: [gap('G-001')] }], maxRounds: 0 },
   // A split's failures and gaps go to the slices that own them.
@@ -133,7 +138,7 @@ const trowel = ({ name, rest }) => {
       return { ok: true, blocked: '', integration: { command: 'make test', cwd: '' }, ran: [], warnings: [] }
     case 'verify': {
       const r = Number(flag(rest, 'round'))
-      return { ok: true, round: r, head: `head-r${r}`, failures: round(r).failures, checks: [], integration: null }
+      return { ok: true, round: r, head: `head-r${r}`, failures: round(r).failures, stuck_gaps: round(r).stuck || {}, checks: [], integration: null }
     }
     case 'merge-spec':
       return { ok: true, missing: sc.mergeMissing || [], open: round(1).open }

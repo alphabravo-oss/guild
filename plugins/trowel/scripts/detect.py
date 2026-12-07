@@ -202,20 +202,78 @@ def _norm_cmd(cmd: str) -> str:
     return re.sub(r"^(npm|pnpm|yarn|bun) (?:run )?", r"\1 run ", c)
 
 
-def _spec_commands(spec_text: str) -> list[str]:
-    """Commands on spec lines that talk about an integration, end-to-end or Docker check, or verify one.
+ENV_PREFIX = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*=\S*\s+)+")
+CD_PREFIX = re.compile(r"^cd\s+([\w./\-]+)\s*&&\s*(.+)$")
+
+
+def _spec_commands_in(spec_text: str) -> list[tuple[str, str]]:
+    """(command, directory) for commands on spec lines that talk about an integration, end-to-end or Docker check, or verify one.
 
     A command is backticked, or written bare after "run" or "Verification:"
-    when its runner is a task runner (``Run mage metrics: it boots…``)."""
-    out = []
+    when its runner is a task runner (``Run mage metrics: it boots…``).
+    The directory is what the spec says to run it from, "" when it says nothing:
+    ``cd platform && npm test`` runs in platform, and so does a later command
+    on the same line that names no directory of its own. Leading ``VAR=value``
+    words stay part of the command."""
+    out: list[tuple[str, str]] = []
     for line in spec_text.splitlines():
         if not (INTEG_WORDS.search(line) or NEEDS_DOCKER.search(line) or VERIFY_LINE.search(line)):
             continue
         spans = [s.strip() for s in SPAN.findall(line)] + [m.group(1).rstrip(":.") for m in BARE.finditer(SPAN.sub("", line))]
+        line_dir = ""
         for span in spans:
-            if span.split(" ")[0] in RUNNERS and len(span.split()) >= 2 and span not in out:
-                out.append(span)
+            where = line_dir
+            m = CD_PREFIX.match(span)
+            if m:
+                where = line_dir = m.group(1).rstrip("/")
+                span = m.group(2).strip()
+            bare = ENV_PREFIX.sub("", span)
+            if bare.split(" ")[0] in RUNNERS and len(bare.split()) >= 2 and span not in [c for c, _ in out]:
+                out.append((span, where))
     return out
+
+
+def _spec_commands(spec_text: str) -> list[str]:
+    return [c for c, _ in _spec_commands_in(spec_text)]
+
+
+def _bare(cmd: str) -> str:
+    return ENV_PREFIX.sub("", cmd.strip())
+
+
+def _target_for(cmd: str, where: str, tg: list[dict]) -> dict | None:
+    """The target a spec command runs: the same command, or that command with arguments after it
+    (``npm run test:ui -- landing`` runs the ``test:ui`` script).
+    Several directories can define the same name; the one the spec names wins, then the root."""
+    c = _norm_cmd(_bare(cmd))
+    if re.match(r"^make -c ", c):
+        return None  # names its own directory; the checks below handle it as before
+    hits = [t for t in tg if c == _norm_cmd(t["cmd"]) or c.startswith(_norm_cmd(t["cmd"]) + " ")]
+    if not hits:
+        return None
+    longest = max(len(_norm_cmd(t["cmd"])) for t in hits)
+    hits = [t for t in hits if len(_norm_cmd(t["cmd"])) == longest]
+    best = next((t for t in hits if where and t["cwd"] == where), None) or next((t for t in hits if not t["cwd"]), None) \
+        or (hits[0] if len(hits) == 1 else None)
+    return dict(best, cmd=cmd) if best else None
+
+
+MANIFEST = {"npm": "package.json", "pnpm": "package.json", "yarn": "package.json", "bun": "package.json",
+            "make": "Makefile", "just": "justfile"}
+
+
+def _home_for(root: Path, cmd: str, where: str) -> str:
+    """Where a command the build has still to write will run: the directory the spec names,
+    else the root when the runner's file is there, else the one directory below it that has one."""
+    if where and (Path(root) / where).is_dir():
+        return where
+    words = _bare(cmd).split()
+    name = MANIFEST.get(words[0] if words else "")
+    if not name or "-C" in words or (Path(root) / name).is_file():
+        return ""
+    below = [d.name for d in sorted(Path(root).iterdir()) if d.is_dir() and d.name not in SKIP_DIRS
+             and not d.name.startswith(".") and (d / name).is_file()]
+    return below[0] if len(below) == 1 else ""
 
 
 def _is_unit_test(cmd: str, unit: set[str]) -> bool:
@@ -233,7 +291,7 @@ def _paths_in(cmd: str) -> list[str]:
 def describe(root: Path, cmd: str, cwd: str = "", why: str = "", text: str = "", exists: bool = True) -> dict:
     """An integration check with what it needs before it can start here."""
     root = Path(root)
-    words = cmd.split()
+    words = _bare(cmd).split()
     runner = words[0] if words else ""
     needs = []
     if runner and not runner.startswith(("./", "/")) and runner not in ("bash", "sh"):
@@ -276,9 +334,10 @@ def integration(root: Path, spec_text: str) -> dict:
     tg = targets(root)
     by_cmd = {_norm_cmd(t["cmd"]): t for t in tg}
     unit = {_norm_cmd(c["cmd"]) for c in detect(root)["test"]}
-    named = [c for c in _spec_commands(spec_text) if not _is_unit_test(c, unit)]
+    dirs = dict(_spec_commands_in(spec_text))
+    named = [c for c in dirs if not _is_unit_test(_bare(c), unit)]
     for c in named:
-        t = by_cmd.get(_norm_cmd(c))
+        t = _target_for(c, dirs[c], tg)
         if t:
             return {"found": describe(root, t["cmd"], t["cwd"], f"the spec names `{c}`; {t['why']}", t["text"]), "asked": True}
     # A task-runner command whose target the repo does not define yet: the name alone
@@ -286,17 +345,19 @@ def integration(root: Path, spec_text: str) -> dict:
     # to the "build writes it" case rather than being dry-started against a missing target.
     runners = ("make", "mage", "just", "npm", "pnpm", "yarn", "bun")
     for c in named:
-        if any((Path(root) / p.replace("/...", "").rstrip("/")).exists() for p in _paths_in(c)) or (
-                INTEG_WORDS.search(c) and c.split()[0] not in runners):
-            return {"found": describe(root, c, "", f"the spec names `{c}`"), "asked": True}
+        b = _bare(c)
+        if any((Path(root) / dirs[c] / p.replace("/...", "").rstrip("/")).exists() for p in _paths_in(b)) or (
+                INTEG_WORDS.search(b) and b.split()[0] not in runners):
+            return {"found": describe(root, c, dirs[c] if (Path(root) / dirs[c]).is_dir() else "", f"the spec names `{c}`"), "asked": True}
     # Prefer a target whose name says what it checks over a dev loop or composite gate
     # named earlier on the same lines (`make dev-up` before `make test-integration`).
     for c in sorted(named, key=lambda c: not INTEG_WORDS.search(c)):
-        if c.split()[0] in runners:
+        if _bare(c).split()[0] in runners:
             # A suite the build will write: it will run like the project's other such suites.
-            kin = "\n".join(t["text"] for t in tg if INTEG_WORDS.search(t["name"]) and t["cmd"].split()[0] == c.split()[0])
-            return {"found": describe(root, c, "", f"the spec names `{c}`; no such target exists yet, so the build writes it",
-                                      kin, exists=False), "asked": True}
+            kin = "\n".join(t["text"] for t in tg if INTEG_WORDS.search(t["name"]) and t["cmd"].split()[0] == _bare(c).split()[0])
+            home = _home_for(root, c, dirs[c])
+            return {"found": describe(root, c, home, f"the spec names `{c}`; no such target exists yet, so the build writes it"
+                                      + (f" (run from {home}/)" if home else ""), kin, exists=False), "asked": True}
     hits = [t for t in tg if INTEG_WORDS.search(t["name"])]
     if len(hits) == 1:
         t = hits[0]

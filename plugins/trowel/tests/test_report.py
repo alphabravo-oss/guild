@@ -74,3 +74,38 @@ def test_report_lists_what_the_fixer_was_stopped_from_changing(run):
     assert "**2 need your call**" in md and "## Needs your call" in md
     assert "**G-001** (blocked): the test predates the build" in md and "**V2-1** (disputed)" in md
     assert "first try" not in md  # only the last fix round counts
+
+
+def test_parked_items_reach_the_report_though_no_later_fixer_saw_them(run):
+    # Round 1's fixer could not fix a gap or the uncommitted-work failure. Round 2 found both
+    # still there, so they are parked: round 2's fixer gets only the rest, and the report must
+    # still carry them for a person.
+    root, name, rdir = run
+    v1 = j(root, "verify", "--run", name, "--round", "1")
+    fid = v1["failures"][0]["id"]
+    write_json(rdir / "checks" / "spec-r1.json", {"verdicts": [], "gaps": [
+        {"id": "G-001", "requirement_ids": ["FR-001"], "title": "needs an operator", "file": "calc.py"},
+        {"id": "G-002", "requirement_ids": ["FR-002"], "title": "plain bug", "file": "calc.py"}]})
+    write_json(rdir / "fixes" / "r1-all.json", {"fixes": [
+        {"item": "G-001", "outcome": "blocked", "note": "needs the Harbor administrator"},
+        {"item": fid, "outcome": "blocked", "note": "only a person can decide what to commit"},
+        {"item": "G-002", "outcome": "blocked", "note": ""}]})
+    v2 = j(root, "verify", "--run", name, "--round", "2")
+    assert v2["failures"][0]["parked"] == {"outcome": "blocked", "note": "only a person can decide what to commit", "round": 1}
+    assert v2["stuck_gaps"] == {"G-001": {"outcome": "blocked", "note": "needs the Harbor administrator", "round": 1}}  # no reason, no parking
+    assert j(root, "resume", "--run", name)["rounds"]["2"]["stuck"] == v2["stuck_gaps"]
+    write_json(rdir / "checks" / "spec-r2.json", {"rechecked": [{"id": "G-001", "status": "still_open"}, {"id": "G-002", "status": "still_open"}]})
+    write_json(rdir / "fixes" / "r2-all.json", {"fixes": [{"item": "G-002", "outcome": "fixed", "note": ""}]})
+    j(root, "report", "--run", name)
+    calls = {x["item"]: x for x in __import__("json").loads((rdir / "report.json").read_text())["needs_call"]}
+    assert calls["G-001"]["parked_in"] == 2 and calls["G-001"]["note"] == "needs the Harbor administrator"
+    assert calls[v2["failures"][0]["id"]]["parked_in"] == 2 and "G-002" not in calls
+
+
+def test_a_later_fix_unparks_an_item(run):
+    import land
+    root, name, rdir = run
+    write_json(rdir / "fixes" / "r1-all.json", {"fixes": [{"item": "G-001", "outcome": "disputed", "note": "the spec says otherwise"}]})
+    write_json(rdir / "fixes" / "r2-all.json", {"fixes": [{"item": "G-001", "outcome": "fixed"}]})
+    assert land.stuck(rdir, 1)[0] == {"G-001": {"outcome": "disputed", "note": "the spec says otherwise", "round": 1}}
+    assert land.stuck(rdir, 2) == ({}, {})

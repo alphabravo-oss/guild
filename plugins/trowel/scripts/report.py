@@ -56,12 +56,27 @@ def _needs_call(rdir: Path, gaps: dict) -> list[dict]:
     rounds = sorted({p.name.split("-")[0] for p in (rdir / "fixes").glob("r*-*.json")}, key=lambda r: int(r[1:]) if r[1:].isdigit() else 0)
     if not rounds:
         return []
-    out = []
+    out, seen = [], set()
+
+    def add(item: str, outcome: str, note: str, parked_in: int | None = None):
+        if item not in seen:
+            seen.add(item)
+            out.append({"item": item, "outcome": outcome, "note": note or "", **({"parked_in": parked_in} if parked_in else {})})
+
+    # Parked in an earlier round: the fixer's report stood after one more look, so no later fixer took it up.
+    last = _rounds(rdir, "verify")
+    lastv = (read_json(rdir / "checks" / f"verify-r{last[-1]}.json", {}) or {}) if last else {}
+    for f in lastv.get("failures") or []:
+        if f.get("parked"):
+            add(f["id"], f["parked"]["outcome"], f["parked"]["note"], f["parked"]["round"] + 1)
+    for gid, was in (lastv.get("stuck_gaps") or {}).items():
+        if gid in gaps and gaps[gid]["status"] != "fixed":
+            add(gid, was["outcome"], was["note"], was["round"] + 1)
     for path in sorted((rdir / "fixes").glob(f"{rounds[-1]}-*.json")):
         for fx in (read_json(path, {}) or {}).get("fixes") or []:
             item = str(fx.get("item", ""))
             if fx.get("outcome") in ("blocked", "disputed") and (item not in gaps or gaps[item]["status"] != "fixed"):
-                out.append({"item": item, "outcome": fx["outcome"], "note": fx.get("note") or ""})
+                add(item, fx["outcome"], fx.get("note") or "")
     return out
 
 
@@ -121,6 +136,7 @@ def build(root: Path, rdir: Path) -> dict:
             "gaps": list(gaps.values()), "failures": (last or {}).get("failures") or [],
             "integration": (last or {}).get("integration"), "rounds": len(vr), "steps": steps, "total": total,
             "agents": _calls(state), "needs_call": _needs_call(rdir, gaps),
+            "manual_steps": index.get("manual_steps") or "",
             "concerns": (state.get("concerns") or []) + [x for c in (state.get("agent_calls") or {}).values()
                                                          for x in c.get("concerns") or []]}
     write_json(rdir / "report.json", data)
@@ -152,7 +168,9 @@ def _markdown(d: dict) -> str:
            f"{' over ' + str(ag['invocations']) + ' invocations' if ag['invocations'] > 1 else ''}"
            f" ({', '.join(f'{k} {v}' for k, v in sorted(ag['by'].items()))})."]
     if d.get("needs_call"):
-        out.append(f"- **{len(d['needs_call'])} need your call**: trowel's rules stopped the fixer, so another round would not settle them.")
+        out.append(f"- **{len(d['needs_call'])} need your call**: a fixer could not or would not change them, so another round would not settle them.")
+    if d.get("manual_steps"):
+        out.append("- The spec leaves steps to a person; they are listed below and were not built or judged.")
     integ = d.get("integration")
     if integ:
         stale = "" if integ.get("head") == d["head"] else f" (on {str(integ.get('head'))[:10]}, not the final commit)"
@@ -168,7 +186,10 @@ def _markdown(d: dict) -> str:
         out.append(f"| {r['id']} | {r['status']} | {_cell(ev)} |")
     if d.get("needs_call"):
         out += ["", "## Needs your call", ""]
-        out += [f"- **{x['item']}** ({x['outcome']}): {_clip(x['note'], 500)}" for x in d["needs_call"]]
+        out += [f"- **{x['item']}** ({x['outcome']}{', parked in round ' + str(x['parked_in']) if x.get('parked_in') else ''}): {_clip(x['note'], 500)}"
+                for x in d["needs_call"]]
+    if d.get("manual_steps"):
+        out += ["", "## For a person (the spec's manual steps)", "", d["manual_steps"]]
     if d["failures"]:
         out += ["", "## Remaining failures (last code check)", ""]
         for f in d["failures"]:

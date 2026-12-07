@@ -28,9 +28,10 @@ agents and no MCP server.
    commit; one spec-checker (old foundry's PROVE method) reads the spec, then the code, and reports every gap.
 5. **Fix**: one fixer per slice gets every failure and gap at once; a behavioural fix needs a test that fails before
    and passes after. Code re-checks everything; the spec-checker re-checks only the gaps it reported. At most
-   `--max-rounds` rounds.
+   `--max-rounds` rounds. An item a fixer reports as blocked or disputed, with its reason, gets one more look in the
+   next round; if it still stands it is parked for you, and no further round is spent on it.
 6. **Report**: `trowel-archive/<run>/report.md`, a verdict per requirement with evidence, what remains, timings and
-   the number of agent calls.
+   the number of agent calls. A `## Manual Steps` section in the spec is carried into the report, not built or judged.
 
 ## Flags
 
