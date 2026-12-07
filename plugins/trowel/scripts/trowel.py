@@ -271,7 +271,13 @@ def cmd_resume(root: Path, a, rdir: Path) -> dict:
         rounds[str(n)] = {"verify": v.get("failures"), "stuck": v.get("stuck_gaps") or {},
                           "spec": _spec_open(rdir, n) if (rdir / "checks" / f"spec-r{n}.json").is_file() else None,
                           "fixed": any((rdir / "fixes").glob(f"r{n}-*.json"))}
-    built = sorted({actor for actor in (state.get("commits") or {}) if not actor.startswith("fix:")})
+    # Agents that gave nothing in the invocation that just stopped (a usage limit, an outage) did not finish: a builder
+    # with commits is not built, and a fix round one of its fixers dropped out of is not fixed. Both run again.
+    died = set((((state.get("agent_calls") or {}).get(str(epoch - 1)) or {}).get("died")) or [])
+    for n in rounds:
+        if any(d.startswith("fix:") and d.endswith(f":r{n}") for d in died):
+            rounds[n]["fixed"] = False
+    built = sorted({actor for actor in (state.get("commits") or {}) if not actor.startswith("fix:") and f"build:{actor}" not in died})
     return {"ok": True, "stop": "", "run": a.run, "run_dir": str(rdir), "base_commit": state.get("base_commit"),
             "branch": state.get("branch"), "steps_done": done, "epoch": epoch, "max_rounds": state.get("max_rounds", 2),
             "max_agents": state.get("max_agents", 60), "commands": state.get("commands", {}),

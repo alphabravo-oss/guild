@@ -254,3 +254,17 @@ def test_a_run_after_another_keeps_its_base_commit(run):
     assert st["base_commit"] == first_base and st["start_commit"] == head(root) != first_base and st["after"] == name
     assert "no such run" in j(root, "init", "--spec", "spec.md", "--run", "third", "--after", "ghost")["stop"]
     assert "Give one of them" in j(root, "args", "spec.md", "--after", name, "--resume", name)["stop"]
+
+
+def test_resume_runs_again_what_a_dead_agent_left(run):
+    root, name, rdir = run
+    write(root, "calc.py", "def add(a, b):\n    return a + b\n\n\ndef sub(a, b):\n    return a - b\n")
+    assert j(root, "commit", "--run", name, "--as", "all", "-m", "half")["ok"]
+    j(root, "verify", "--run", name, "--round", "1")
+    write_json(rdir / "fixes" / "r1-all.json", {"fixes": []})
+    assert j(root, "resume", "--run", name)["built"] == ["all"]
+    calls = json.dumps({"epoch": 1, "total": 3, "by": {}, "died": ["build:all", "fix:all:r1"]})
+    j(root, "--calls", calls, "verify", "--run", name, "--round", "1")
+    r = j(root, "resume", "--run", name)
+    assert r["built"] == [] and r["rounds"]["1"]["fixed"] is False
+    assert j(root, "resume", "--run", name)["built"] == ["all"]  # only the invocation that just stopped counts

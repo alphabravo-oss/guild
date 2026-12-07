@@ -81,6 +81,10 @@ const SCENARIOS = {
   parked: { maxRounds: 5, rounds: [{ failures: [fail('V1-1')], open: [gap('G-001'), gap('G-002')] },
     { failures: [fail('V2-1', { parked: { outcome: 'blocked', note: 'n', round: 1 } })], open: [gap('G-001'), gap('G-002')], stuck: { 'G-001': { outcome: 'blocked', note: 'n', round: 1 } } },
     { failures: [fail('V3-1', { parked: { outcome: 'blocked', note: 'n', round: 1 } })], open: [], stuck: { 'G-001': { outcome: 'blocked', note: 'n', round: 1 } } }] },
+  // The builder gives nothing once (an API error) and is tried again in place; nothing else changes.
+  'retry': { die: { 'build:all': 1 } },
+  // No agent can run (a usage limit): the builder gives nothing three times, then the clerk does, and the run pauses.
+  'outage': { die: { 'build:all': 99, 'clerk:verify:r1': 99, 'spec:r1': 99 } },
   // --max-rounds 0: what round 1 finds is reported, never fixed.
   'no-rounds': { rounds: [{ failures: [], open: [gap('G-001')] }], maxRounds: 0 },
   // A split's failures and gaps go to the slices that own them.
@@ -155,6 +159,7 @@ const agent = async (prompt, opts = {}) => {
   prompts[label] = prompt
   options[label] = { agentType: opts.agentType || '', model: opts.model || '', effort: opts.effort || '', phase: opts.phase || '' }
   if (opts.schema) checkSchema(opts.schema, label)
+  if (sc.die && sc.die[label] > 0) { sc.die[label]--; return null }
   if (label.startsWith('clerk:')) {
     const c = cmdOf(prompt)
     commands.push({ cmd: `${c.job ? `[${c.job}] ` : ''}${c.name}${c.rest}`.trim(), calls: c.calls })
