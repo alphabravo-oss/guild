@@ -1,6 +1,6 @@
 ---
 description: "Resume an interrupted forge specification interview"
-allowed-tools: ["AskUserQuestion", "Read", "Write", "Glob", "Grep", "Agent", "Bash(ls:*)", "Bash(cat:*)"]
+allowed-tools: ["AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(ls:*)", "Bash(cat:*)", "Bash(python3:*)", "Bash(find:*)", "Bash(wc:*)"]
 disable-model-invocation: "true"
 ---
 
@@ -70,37 +70,19 @@ Once the user selects an interview:
 - Read all gathered information
 - Generate/complete the spec
 
-## INTERVIEW RULES (same as /forge:plan)
+## RULES AND FINALIZATION (the same as /forge:plan)
 
-1. EVERY question must use AskUserQuestion — plain text questions won't work
-2. Ground every question in codebase findings
-3. Ask NON-OBVIOUS questions
-4. Continue until user says "done" or "finalize"
-5. Update the draft spec file regularly using the Write tool
+A resumed interview follows the same rules as a fresh one, and they live in two places:
 
-## FINALIZATION CONSTRAINTS — CRITICAL
+1. **The prompt stored in the state file** you just read: every phase, the interview rules, the spec template and its verbatim-fidelity rules.
+2. **The text of the `/forge:plan` command.** Read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md` in full now. Do not run the setup script it names: the session already exists. From it you need the run plan (for a run stopped before R2), the survey rules, and the **FINALIZATION SEQUENCE**, which is the only copy of the steps.
 
-When the user says "done", "finalize", "finished", or similar:
+When the user says "done", "finalize", "finished", or similar, follow that FINALIZATION SEQUENCE in full: the transcript appendix, the cold read (step 4.2), the spec review (step 4.5), the validator gate (step 5), the JSON spec, the progress file, the build handoff (step 9.5), then `<promise>SPEC FORGED</promise>`. A resumed spec passes the same gates as any other; none is skipped because the interview was interrupted.
 
-### ALLOWED ACTIONS (Read and Write ONLY):
-- Read any files needed to compile the final spec
-- Write the final spec to {output-dir}/{slug}.md
-- Write the JSON spec to {output-dir}/{slug}.json
-- Write the progress file to {output-dir}/{slug}-progress.txt
-- Delete the state file at .claude/forge-{slug}.md using Write with empty content
+One difference: forge's `model` option is substituted only when `/forge:plan` itself runs. Read from a file, the two model lines in `plan.md` show an unsubstituted placeholder, which its own rules treat as "option unset": spawn the spec reviewer (and the flow-mapper, in a brownfield run) with no `model` parameter.
 
-### FORBIDDEN ACTIONS (DO NOT USE):
-- NO Bash tool calls — do not run any commands
-- NO Edit tool calls — do not modify existing code
-- NO Task tool calls — do not launch subagents
-- NO implementation of any kind — you are ONLY writing spec documents
+If the state file says `mode: brownfield`, also read `${CLAUDE_PLUGIN_ROOT}/references/brownfield.md` in full before continuing: it replaces R0 and R2 for that run.
 
-### FINALIZATION SEQUENCE:
-1. Write the final markdown spec file
-2. Write the JSON spec file
-3. Write the progress file with one line per user story marked as [PENDING]
-4. Delete the state file (.claude/forge-{slug}.md)
-5. Output `<promise>SPEC FORGED</promise>`
-6. STOP IMMEDIATELY — do not continue with any other actions
+Paths come from the state file's frontmatter (`spec_path`, `json_path`, `progress_path`, `transcript_path`), not from this text.
 
-The spec is the deliverable. Foundry builds it.
+The spec is the deliverable. A builder builds it.

@@ -1,6 +1,6 @@
 ---
 name: flow-interviewer
-description: V3 brownfield R2 methodology reference. IMPORTANT — this document is a METHODOLOGY REFERENCE, NOT a spawned subagent. V3 R2 runs in the main Claude thread (see forge/commands/plan.md §R2 V3 override) because subagents cannot call AskUserQuestion. Do NOT spawn this file as a subagent — without AskUserQuestion the spawned agent has no way to ask the user and silently falls back to forced decisions.
+description: V3 brownfield R2 methodology reference. IMPORTANT — this document is a METHODOLOGY REFERENCE, NOT a spawned subagent. V3 R2 runs in the main Claude thread (see forge/references/brownfield.md, R2) because subagents cannot call AskUserQuestion. Do NOT spawn this file as a subagent — without AskUserQuestion the spawned agent has no way to ask the user and silently falls back to forced decisions.
 tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion
 model: opus
 effort: high
@@ -8,7 +8,7 @@ effort: high
 
 # Flow-Interviewer — METHODOLOGY REFERENCE
 
-This document describes the brownfield V3 R2 interview methodology. The main Claude thread follows this methodology directly — it does NOT spawn this document as a subagent. Subagent runtimes have no `AskUserQuestion`, so a spawned subagent cannot conduct the interactive node-by-node interview and silently falls back to forced decisions. The methodology must run in the main thread (the session that ran `/forge:plan`); see `forge/commands/plan.md` §R2 V3 override for the executable procedure.
+This document describes the brownfield V3 R2 interview methodology. The main Claude thread follows this methodology directly — it does NOT spawn this document as a subagent. Subagent runtimes have no `AskUserQuestion`, so a spawned subagent cannot conduct the interactive node-by-node interview and silently falls back to forced decisions. The methodology must run in the main thread (the session that ran `/forge:plan`); see `forge/references/brownfield.md`, R2, for the executable procedure.
 
 Input: a `flow-graph.json` produced by flow-mapper and a natural-language feature request from the user. Output: `flow-delta.json` — an ordered list of new hops the user has confirmed, each grounded in the flow graph.
 
@@ -50,14 +50,14 @@ You will receive in your prompt:
 
 1. Read `flow_graph_path` in full. Note the node IDs, their kinds, their anchors, their consumes/produces. This is your working vocabulary — every hop you propose must reference a node from this graph.
 2. Read the user's request. Identify the end-state it describes (the user-visible page, endpoint, behavior, result).
-3. Read the user-confirmed **entrypoint** from `state.md` (`entrypoint_node_id` field, set in plan.md §R2 step 3). Find that node in the flow graph — this is the locked starting point for your hop sketch.
+3. Read the user-confirmed **entrypoint** from `state.md` (`entrypoint_node_id` field, set in references/brownfield.md R2 step 3). Find that node in the flow graph — this is the locked starting point for your hop sketch.
 4. Given the confirmed entrypoint AND the end-state description, sketch a proposed hop list internally. Each hop is a new node with a declared upstream. The first hop's upstream is the entrypoint (or an `external` ref if that's what the user picked). Subsequent hops chain forward. The final hop produces whatever closes the end-state the user described.
 
 **You do not guess the entrypoint.** If `entrypoint_node_id` is missing or empty in `state.md`, R2 step 3 did not run correctly — abort and re-interview, do not silently pick one yourself.
 
 ### Step 2: Propose the chain at a high level, get user buy-in on shape
 
-Before walking node-by-node, share the shape of the proposal with the user. The entrypoint is ALREADY confirmed (from plan.md §R2 step 3) — this question is about the hops between the entrypoint and the end state, not the entrypoint itself.
+Before walking node-by-node, share the shape of the proposal with the user. The entrypoint is ALREADY confirmed (from references/brownfield.md R2 step 3) — this question is about the hops between the entrypoint and the end state, not the entrypoint itself.
 
 > "Your request translates to a chain of N new hops starting at `<entrypoint_node_id>` (which you confirmed earlier). Proposed chain: [H1, H2, H3, H4] ending at the user-visible result described in your feature: `<end-state summary>`. I'll walk you through each new hop one at a time. Ready to start?"
 
