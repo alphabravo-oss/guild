@@ -448,7 +448,7 @@ Examples:
 2. Identify 1-4 research domains:
    - **At minimum**: 1 ecosystem-orientation domain for the feature category (e.g., "workloads-listing-page-patterns", "file-upload-ux-patterns")
    - **If claims exist**: up to 3 additional stale-knowledge domains (library versions, API surfaces, deprecated patterns) — total capped at 4
-3. For each domain, spawn a \`researcher\` agent via the Agent tool. Use \`subagent_type: "Agent"\` and pass the full content of \`\${CLAUDE_PLUGIN_ROOT}/agents/researcher.md\` as the prompt. Include in the prompt:
+3. For each domain, spawn a \`researcher\` agent via the Agent tool. Use \`subagent_type: "forge:researcher"\`, or \`subagent_type: "general-purpose"\` with the full content of \`\${CLAUDE_PLUGIN_ROOT}/agents/researcher.md\` as the prompt. Include in the prompt:
    - The specific claim to verify OR the "ecosystem orientation for <feature category>" framing
    - The output path: \`$SURVEY_DIR/research-{domain-slug}.md\`
    - Any locked decisions from user context (if passed)
@@ -596,24 +596,7 @@ You are now conducting a comprehensive specification interview. Multi-round, ada
 
 ### SPEC TYPE CLASSIFICATION (mandatory)
 
-The run plan classified this feature before the survey (the command's SPEC TYPE DETECTION section); read `spec_type` from state.md and confirm it only if an answer casts doubt on it. If state.md has no `spec_type` yet, classify now, before diving into requirements, into one of four types. This classification drives downstream Foundry behavior:
-
-| Type | Meaning |
-|---|---|
-| `GREENFIELD` | Building something new that doesn't exist yet |
-| `MIGRATION` | Converting/porting/replacing existing artifacts into a new form (tests, protocols, libraries, ports) |
-| `BUG_FIX` | Fixing specific broken behavior |
-| `REFACTOR` | Restructuring code without changing external behavior |
-
-**Detection triggers** in the user's prompt or early answers:
-- MIGRATION: "convert", "migrate", "port", "replace existing X with", "rewrite Z in Y", "move from A to B"
-- BUG_FIX: "fix", "broken", "race", "regression", "leak", audit finding refs (C-N, H-N)
-- REFACTOR: "extract", "split", "consolidate", "restructure", "clean up"
-- GREENFIELD: default
-
-Use AskUserQuestion early in the interview to confirm the type if ambiguous.
-
-Write the classification to `state.md` as `spec_type: MIGRATION` (or whichever type). **This field is mandatory** in the final spec.json output.
+The spec type (`GREENFIELD`, `MIGRATION`, `BUG_FIX` or `REFACTOR`) is decided before the survey: the command's SPEC TYPE DETECTION section has the table and the trigger phrases. Read `spec_type` from `state.md` and re-open it only if an answer casts doubt on it. If `state.md` has none yet, classify now from that section, before asking about requirements, and write it to `state.md`. **The field is mandatory** in the final spec.json.
 
 ### IF spec_type IS MIGRATION — additional mandatory duties
 
@@ -629,7 +612,7 @@ If the feature is a MIGRATION, you MUST enumerate the full source inventory befo
 
 2. **Present the candidate list to the user** via AskUserQuestion. Ask: "I found N source items that would need to be ported. Are any of these out-of-scope? Should any be consolidated?" Let the user prune/confirm.
 
-3. **Ask about the destination naming rule.** How does source map to destination? Common patterns:
+3. **Ask about the destination naming rule.** How does source map to destination? The rule must be deterministic, so the coverage-diff stream in Foundry's F2 INSPECT can check it mechanically. Ask the user explicitly. Common patterns:
    - Suffix `_v2` on the same filename, same symbol names
    - New directory with identical structure
    - New file, renamed symbols
@@ -1312,7 +1295,7 @@ These rules are non-negotiable. If any of them fails, the spec cannot be finaliz
 
 14. **Claude's gloss is NEVER authoritative, and never carries the meaning.** If a reader needs the gloss to know what to build, the quote is the wrong quote: replace it under rule 11. If you include a gloss after a quoted Locked item for reading convenience, it MUST be labeled "Claude's gloss (not authoritative)". The quote is the requirement; the gloss is navigation.
 
-15. **Survey citations are allowed for Technical Design and Codebase Integration only.** These sections describe codebase reality (the survey found it, not the user). Every other section must have a transcript citation — if a User Story or Observable Truth is citing only a survey file with no user input backing it, that's Claude deciding what the user wants based on what the codebase looks like. That's exactly the drift this rule exists to prevent. Reality tells you what's there; the user tells you what to build. Conflate them and you build things nobody asked for.
+15. **Survey citations (`[from survey/{file}.md]`) are allowed for Technical Design, Codebase Integration, Codebase References and File Change Map only, and `[from reality.md ...]` for Informational items only.** These sections describe codebase reality (the survey found it, not the user). Every other section must have a transcript citation — if a User Story or Observable Truth is citing only a survey file with no user input backing it, that's Claude deciding what the user wants based on what the codebase looks like. That's exactly the drift this rule exists to prevent. Reality tells you what's there; the user tells you what to build. Conflate them and you build things nobody asked for.
 
 16. **Survey-only citations on requirements are a red flag.** If a Locked or Flexible requirement cites `[from survey/...]` with no transcript answer, that's Claude inferring a requirement from the codebase rather than from the user. Treat as hallucination: either find a user answer or delete the requirement.
 
@@ -1338,155 +1321,39 @@ cat >> "$PROMPT_FILE" << 'SPEC_REVIEW_PROMPT_EOF'
 
 ## PHASE R3.5: SPEC REVIEW — Adversarial Ambiguity Review (PROBE-01)
 
-This phase runs AFTER you have written the draft spec body (step 4 of FINALIZATION
-SEQUENCE) and BEFORE the deterministic R4 Verbatim-Fidelity Gate (step 5). The
-reviewer is code-path enforced: do NOT output `<promise>SPEC FORGED</promise>`
-until R3.5 passes (verdict: "pass").
+Runs after the draft spec is written and the cold read is done (FINALIZATION
+SEQUENCE steps 4 and 4.2) and before the R4 gate (step 5). Only for
+`spec_format_version: v2.1`+ specs; a v2.0 spec skips it.
 
-R3.5 only activates for `spec_format_version: v2.1`+ specs. v2.0 specs skip R3.5
-(F0.5 step 2b stream-skip roster covers PROBE-01 for legacy v2.0 specs — no
-behavior change for v4.2.0-era dependent projects).
+1. **Spawn the spec-reviewer agent** (`plugins/forge/agents/spec-reviewer.md`,
+   `id: PROBE-01`) via the Agent tool. It carries its own rubric, read order,
+   flag budget and output schema; do not restate them to it. This prompt names
+   no model for the spawn: resolve it as FINALIZATION SEQUENCE step 4.5 of
+   `plan.md` says. The agent writes `{SESSION_DIR}/spec-review.json`.
 
-Spawn the spec-reviewer agent (`plugins/forge/agents/spec-reviewer.md`,
-`id: PROBE-01`) via the Agent tool. Its tools are
-`Read, Write, Grep, Glob` — read-and-emit only, no `Edit`/`Bash`/`Task`.
+2. **Run the validator:**
+   ```bash
+   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate_spec_review.py" \
+     <SESSION_DIR>/spec-review.json <TRANSCRIPT_PATH>
+   ```
+   - **Exit 0 and `verdict == "pass"`**: R3.5 passes. Go on to step 5. R4 is an
+     independent gate and may still fail.
+   - **Exit 0 and `verdict == "block"`**: the reviewer found contradictions
+     between the spec and the transcript. See step 3.
+   - **Exit 1**: the validator rejected the file (schema, citation, budget, or
+     `reviewer_order_violation`). Read the printed `FAIL:` lines, fix the
+     `spec-review.json` (or re-spawn the reviewer if its output was malformed),
+     and run the validator again.
+   - **Exit 2**: wrong arguments. Fix the invocation.
 
-This prompt names NO model for that spawn, deliberately. Resolve the model with
-the model resolution in the R3.5 step of `plan.md` (FINALIZATION SEQUENCE step
-4.5), which reads forge's `model` user config option. When that option is
-unconfigured, spawn with no `model` parameter at all and the agent's own
-frontmatter pin governs.
+3. **On block, the user resolves; you do not.** Print each flag's `ambiguity`
+   text, return to R2 INTERVIEW and ask the user about each flag via
+   AskUserQuestion (answers are appended to `transcript.md` as new A-NNN
+   entries under the usual rules), regenerate the spec from the whole
+   transcript, and run R3.5 again. Repeat until the verdict is "pass".
 
-### MANDATORY TOOL-CALL ORDER (enforced)
-
-The reviewer MUST read in this order:
-
-1. Read `transcript.md` FIRST (full file — do not truncate, do not skim).
-2. Then read the draft `spec.md`.
-
-If the reviewer reads spec.md before transcript.md (the easier read order — the
-spec is the more interesting document, the transcript is repetitive), the spec
-biases the review. To prevent this self-anchoring, the reviewer MUST emit the
-following structural error and STOP:
-
-```json
-{"review_version":"v1.0","verdict":"block","flag_count":0,"flags":[],"reviewer_order_violation":true}
-```
-
-The validator detects `reviewer_order_violation: true` and forces the reviewer
-to be re-spawned with a fresh context. Do NOT label legitimate flags with this
-token — it is the structural error emitted only when read order was violated.
-
-### REVIEWER RUBRIC — what to flag (A-NNN-cited only)
-
-The reviewer MAY flag ONLY contradictions or ambiguities directly grounded in
-an existing A-NNN transcript answer. Every flag MUST cite a specific A-NNN.
-
-Flag when:
-
-- A typed-table row (`## Global Invariants` / `## State Transitions` / `## Contracts`)
-  cites A-NNN but the row's content cells (statement, applies-to, from-state,
-  to-state, trigger, surface, input, output, errors) misrepresent what A-NNN's
-  body actually says.
-- Two typed-table rows cite the same A-NNN and make contradictory claims about
-  it (e.g., CT-001 and GI-002 both cite A-005 but disagree on scope or shape).
-- A Locked FR/NFR/AC quotes A-NNN verbatim, but the quote, in context of the
-  full A-NNN body, admits multiple contradictory valid implementations
-  (e.g., A-007 says "we use bcrypt or argon2 — both fine"; FR-003 cites A-007
-  with the Locked quote "we use bcrypt" without resolving the OR).
-
-Do NOT flag:
-
-- Missing detail the user never mentioned (no A-NNN = no flag).
-- Items `validate-spec.py` already enforces (citation syntax, Jaccard paraphrase,
-  verbatim-quote correctness, dangling A-NNN references, survey-only requirements).
-- Style or completeness preferences not grounded in a transcript answer.
-- Architectural advice or refactoring suggestions.
-
-### 5-FLAG BUDGET CEILING
-
-Emit AT MOST 5 flags. The output validator (`validate_spec_review.py`) rejects
-any output with `len(flags) > 5`. If the reviewer genuinely identifies more than
-5 contradictions, emit the 5 highest-severity ones — flags whose ambiguity has
-the most concrete, transcript-grounded support. Do not pad to reach 5;
-under-shooting is acceptable. >5 flags means >5 user clarifications which is
-more attention than most users sustain in a single R2 INTERVIEW round.
-
-### OUTPUT: spec-review.json (closed schema)
-
-Write to: `{SESSION_DIR}/spec-review.json`
-
-Format (closed vocabulary — unknown top-level or per-flag keys are rejected):
-
-```json
-{
-  "review_version": "v1.0",
-  "verdict": "pass" | "block",
-  "flag_count": 0,
-  "flags": [
-    {
-      "id": "FLAG-NNN",
-      "citation": "A-NNN",
-      "typed_row": "GI-NNN | ST-NNN | CT-NNN | null",
-      "ambiguity": "one-sentence description of the contradiction"
-    }
-  ],
-  "reviewer_order_violation": false
-}
-```
-
-**Closed-schema rules** (validator enforces every one of these):
-
-- Top-level keys allowed: `review_version`, `verdict`, `flag_count`, `flags`, `reviewer_order_violation`. Forbidden: `suggested_fix`, `recommendation`, `warnings`, `severity`, `notes`, `summary`, `metadata`, `confidence`, or any other top-level key.
-- Per-flag keys allowed: `id`, `citation`, `typed_row`, `ambiguity`. Forbidden: `suggested_fix`, `recommendation`, `severity`, `confidence`, `priority`, `category`, `reasoning`, or any other per-flag key.
-- `verdict` MUST be `"block"` whenever `len(flags) > 0`. `verdict` MUST be `"pass"` whenever `len(flags) == 0` AND `reviewer_order_violation == false`. Advisory shape (`verdict: "pass"` with non-empty flags) is rejected.
-- `len(flags) <= 5`. Validator rejects `len(flags) > 5`.
-- Every flag's `citation` MUST be a non-empty string AND MUST resolve to a real `A-NNN` (or `A-AUTO-NNN`) in `transcript.md`.
-
-### Validator invocation
-
-After the reviewer agent emits `spec-review.json`, run:
-
-```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate_spec_review.py" \
-  <SESSION_DIR>/spec-review.json <TRANSCRIPT_PATH>
-```
-
-Inspect the exit code:
-
-- **Exit 0 AND `verdict == "pass"`** → R3.5 passes. Proceed to step 5 of FINALIZATION SEQUENCE (run `validate-spec.py`).
-- **Exit 0 AND `verdict == "block"`** → R3.5 blocks. The schema is well-formed, the citations resolve, the budget is respected, but the reviewer found ≥1 transcript-grounded ambiguity. Follow the ON BLOCK procedure below.
-- **Exit 1** → validator rejected the spec-review.json (schema violation, dangling citation, advisory mode, budget exceeded, order violation, etc.). Read the printed `FAIL:` lines, fix the spec-review.json (or re-spawn the reviewer agent if it produced malformed output), re-invoke. Do NOT proceed to step 5 until exit 0.
-- **Exit 2** → usage error (wrong arguments). Fix the invocation.
-
-### ON PASS (verdict: "pass")
-
-Proceed to step 5 of FINALIZATION SEQUENCE (run `validate-spec.py` for the R4
-Verbatim-Fidelity Gate). The reviewer's clean verdict does NOT imply the R4 gate
-will also pass — they are independent gates. R3.5 catches transcript-grounded
-ambiguities; R4 catches verbatim-fidelity violations.
-
-### ON BLOCK (verdict: "block")
-
-The reviewer does NOT resolve any flag. Resolution is the user's job, executed
-via R2 INTERVIEW.
-
-1. Print each flag's `ambiguity` text to the session (so the user sees the
-   issues the reviewer raised).
-2. Return to **R2 INTERVIEW** — ask the user to clarify each flag via
-   `AskUserQuestion`. The user's answers become new `A-NNN` entries in
-   `transcript.md` (same verbatim transcript discipline as R2: stable IDs,
-   no paraphrase, append-only).
-3. Re-run **R3 SPEC** (FINALIZATION SEQUENCE step 4) — regenerate the spec
-   body re-reading the full augmented transcript, so the new A-NNN answers
-   are reflected in the typed tables and Locked requirements.
-4. Re-run **R3.5** (this phase). Loop until `verdict == "pass"`.
-
-Do NOT auto-resolve any ambiguity. The reviewer surfaces; the user resolves.
-`<promise>SPEC FORGED</promise>` is structurally unreachable until R3.5 passes
-(SPEC FORGED is emitted in step 10 of FINALIZATION SEQUENCE, which follows
-step 5 — `validate-spec.py` exits 0 — which itself follows step 4.5 — R3.5
-verdict == "pass"). Both R3.5 and R4 must clear.
+`<promise>SPEC FORGED</promise>` is unreachable until R3.5 has passed and
+`validate-spec.py` has exited 0.
 
 SPEC_REVIEW_PROMPT_EOF
 
@@ -1496,148 +1363,38 @@ SPEC_REVIEW_PROMPT_EOF
 
 cat >> "$PROMPT_FILE" << 'VALIDATE_PROMPT_EOF'
 
-## PHASE R4: VALIDATE — Self-Check Before Declaring Done
+## PHASE R4: VALIDATE — Check Before Declaring Done
 
-After writing the spec, perform these validation checks. **Any failure in the Verbatim-Fidelity Gate is a hard stop — you cannot finalize until it passes.**
+### What you check yourself
 
-### File Reference Check
-For every file path mentioned in the spec:
-- Use Glob or Read to verify it exists
-- If it doesn't exist, mark it as "[NEW]" in the spec (proposed new file)
-- If it's wrong, fix the reference
+These are judgement calls the validator does not make. Fix what you find in the spec.
 
-### Pattern Reference Check
-For key function/type references:
-- Use Grep to verify they exist in the codebase
-- Fix any incorrect references
+- **File references.** Every file path in the spec exists (Glob or Read), or is marked "[NEW]" as a proposed file. Fix a wrong path.
+- **Symbol references.** Key functions and types the spec names exist (Grep). Fix a wrong name.
+- **Coverage.** Every user story has acceptance criteria; every domain has 5 or more Observable Truths; every happy path has its error case; nothing the user asked for is missing (auth mentioned but no logout story).
 
-### Coverage Check
-- Does every US have acceptance criteria?
-- Does every domain have 5+ Observable Truths?
-- Are there obvious feature gaps? (e.g., mentioned auth but no logout story)
-- Are error cases covered for every happy path?
+### The Verbatim-Fidelity Gate (hard stop, in code)
 
-### Verbatim-Fidelity Gate (HARD STOP, DETERMINISTIC)
+`validate-spec.py` is the gate and its exit code is the result. Do not self-check in its place, and do not predict its findings: run it.
 
-**This gate is enforced by `validate-spec.py`, a deterministic Python script, not by your self-check. The script is authoritative — its exit code IS the gate. You do not get to decide "close enough."**
+```bash
+python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py" <spec_path> <transcript_path>
+```
 
-**Procedure (authoritative):**
+- **Exit 0**: the gate passed. Proceed to finalization.
+- **Exit 1**: it printed a numbered list of failures, each with the item, the reason and the fix. Fix every one, run it again, and repeat until it exits 0.
+- **Exit 2**: wrong arguments. Fix the invocation.
 
-1. Write the full spec (body + embedded appendix) to a draft path.
-2. Run:
-   ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py" <spec_path> <transcript_path>
-   ```
-3. Inspect the exit code:
-   - **Exit 0** → gate passed. Proceed to finalization.
-   - **Exit 1** → gate failed. The script printed a numbered list of failures with specific item IDs and reasons. Fix every failure, re-run the script, repeat until exit 0. Do NOT output `<promise>SPEC FORGED</promise>`, do NOT write the final spec file under its canonical name until exit 0.
-   - **Exit 2** → usage error (wrong arguments). Fix the invocation.
-4. If the script reports `UNCITED_ANSWERS` (coverage failure), every listed A-NNN must either be cited in the spec body (in any section — Informational is a fine home for context answers) or the answer must be removed from `transcript.md` because the user retracted it. You cannot silently drop interview content.
-5. If the script reports `NOT_VERBATIM` on a Locked item, the quote is wrong. Either fix the quote to byte-match the cited answer, or re-classify the item as Flexible (which removes the verbatim requirement).
-6. If the script reports `DANGLING_CITATION`, the cited A-NNN does not exist. This is hallucination — you invented a reference. Find the real answer or remove the item.
-7. If the script reports `SURVEY_ONLY_REQUIREMENT`, you wrote a requirement that the user never mentioned, backed only by what the codebase looks like. Find a user answer that supports it or delete it.
+It checks, in code: the transcript's depth; the required sections and typed tables; that every Locked item carries a quote of what the cited answer said or accepted, and that the quote states the decision; that every bullet and row in the cited sections has a citation; that every citation resolves to a real answer and none points at a question; that no requirement rests on a survey file alone; that every answer is cited somewhere; and that the appendix holds the whole transcript.
 
-**What the script checks (for your reference — the script's output is the final word, not this list):**
+How to fix a failure, by kind:
 
-- Transcript has ≥3 A-NNN answers (interview depth sanity)
-- Spec has `## Global Invariants` section
-- Spec has `## State Transitions` section (Phase 2 / TYPE-01 typed table — REQUIRED, validator enforces)
-- Spec has `## Contracts` section (Phase 2 / TYPE-01 typed table — REQUIRED, validator enforces)
-- Spec has `## Appendix: Interview Transcript` section embedding the full transcript
-- Every Locked FR/NFR/AC/GI (under `### Locked` subsections or inside Global Invariants) has: a double-quoted substring, a `[from A-NNN]` citation, the citation resolves, the quote is byte-identical to the cited answer
-- Every line that has BOTH a quote AND a `[from A-NNN]` marker (anywhere in the spec) passes the verbatim check — catches AC bullets nested inside User Stories
-- Every bullet and non-header table row in these sections has a citation or requirement-ID marker: Problem Statement, Scope, User Stories, Functional Requirements, Non-Functional Requirements, Global Invariants, State Transitions — every row, Contracts — every row, Technical Design, File Change Map, Observable Truths, Codebase References (Implementation Phases is exempt — it traces via `implements [FR-NNN]`)
-- Every A-NNN reference in the spec body resolves to a real answer in the transcript
-- No `[from Q-NNN]` (citations point at answers, not questions)
-- If the transcript has `[ARCH_INVARIANT]`-tagged answers, the Global Invariants section has ≥1 GI-NNN entry
-- No Locked/Flexible FR or NFR cites only a survey file with no user answer backing (survey-only = codebase-inferred = hallucination)
-- Every A-NNN in the transcript is cited at least once in the spec body (coverage — no interview content silently dropped)
-- Typed-section rows (`## Global Invariants`, `## State Transitions`, `## Contracts`) cite Locked-only `[from A-NNN]` (no `[derived from A-NNN]`, no survey citations, no `A-AUTO-NNN` references in typed rows — sentinel rows excepted; validator enforces via `TYPED_ROW_BAD_CITATION`)
-- Typed-section rows are content-different from adjacent prose (Jaccard ≥0.7 fails as `TYPED_ROW_PARAPHRASE` — validator enforces)
+- **The quote is wrong** (`NOT_VERBATIM`, `LOCKED_QUOTE_IS_LABEL`): copy the right words from the transcript, or re-classify the item as Flexible when the user gave the what and not the how.
+- **The source does not exist** (`DANGLING_CITATION`, `SURVEY_ONLY_REQUIREMENT`, an uncited bullet): you wrote something nobody said. Find the answer that backs it, or delete it. If it needs a decision the user never made, return to R2 and ask.
+- **An answer is unused** (`UNCITED_ANSWERS`): cite it where it applies (Informational is a fine home for context), or it was dropped by mistake.
+- **A typed table is missing or malformed**: follow the message; an empty table uses the sentinel row.
 
-**Legacy self-check (still run, but non-authoritative):**
-
-Before calling the script, you may run through the manual checks below as a sanity pass. The script will catch anything you miss. **Do not skip the script even if your self-check passed.**
-
-1. **Read `transcript.md`.** Build an in-memory index of every A-NNN block and its verbatim text. Also collect the set of valid A-NNN IDs present in the file.
-
-2. **For every Locked requirement in the spec** (GI-NNN under Global Invariants, FR-NNN under Functional Requirements › Locked, NFR-NNN under Non-Functional Requirements › Locked, AC-NNN marked Locked):
-   - **Check L1 — has a quoted string:** The item MUST contain a double-quoted substring (matching `"..."`). If missing → FAIL: "Locked item {ID} has no verbatim quote. Either find the user's actual words in transcript.md and quote them, or re-classify as Flexible."
-   - **Check L2 — has a citation:** The item MUST contain a `[from A-NNN]` or `[from A-NNN, A-NNN]` marker. If missing → FAIL: "Locked item {ID} has no transcript citation."
-   - **Check L3 — citation resolves:** The cited A-NNN(s) MUST exist in transcript.md. If the citation points to an A-NNN that does not exist → FAIL: "Locked item {ID} cites A-NNN which is not in transcript.md. This is hallucination."
-   - **Check L4 — quote is verbatim:** The quoted substring MUST be a byte-identical substring of the cited A-NNN's body. Perform a string-contains check. If the quote is a paraphrase of the cited answer rather than a verbatim substring → FAIL: "Locked item {ID} quotes text that does not appear verbatim in A-NNN. Either fix the quote to match the transcript, or re-classify as Flexible."
-
-3. **UNIVERSAL CITATION CHECK — every bullet, row, and sentence in the spec body MUST have a citation marker.** This is what makes the spec an index over the transcript instead of a gloss.
-
-   Walk the spec body (everything above `## Appendix: Interview Transcript`) and scan section-by-section. For each of the sections below, the rule is: every list item (lines starting with `-` or `- [ ]`), every table row (excluding headers/separators), and every non-heading paragraph line MUST contain at least one of these markers:
-   - `[from A-NNN]` or `[from A-NNN, A-NNN, ...]`
-   - `[derived from A-NNN]` or `[derived from A-NNN, A-NNN, ...]`
-   - `[from survey/{file}.md]` — only valid for Technical Design, Codebase Integration, Codebase References, File Change Map
-   - `[derived from A-NNN + survey/{file}.md]`
-   - `[from reality.md ...]` — only valid for Informational items
-
-   **Sections subject to this check:**
-   - `## Problem Statement` — every sentence
-   - `## Scope` (In Scope, Out of Scope) — every bullet
-   - `## User Stories` — every US header line, every AC bullet, every Codebase Integration bullet
-   - `## Functional Requirements` — every FR bullet (Locked, Flexible, Informational)
-   - `## Non-Functional Requirements` — every NFR bullet
-   - `## Global Invariants` — every row (Locked-only `[from A-NNN]` citation in the citation cell; OR a sentinel row in the documented form)
-   - `## State Transitions` — every row (Locked-only `[from A-NNN]` citation; OR a sentinel row in the documented form — REQUIRED, validator enforces)
-   - `## Contracts` — every row (Locked-only `[from A-NNN]` citation; OR a sentinel row in the documented form — REQUIRED, validator enforces)
-   - `## Technical Design` — every bullet under Data Model Changes, API Design, Architecture, Error Handling; every table row in New endpoints / Modified endpoints / Error cases
-   - `## File Change Map` — every table row
-   - `## Observable Truths` — every OT bullet
-   - `## Build Order` — every dependency line (cites the answer or document that stated it); the one-line "None" form needs no citation
-   - `## Codebase References` — every table row (survey citations allowed here)
-
-   **For each offending line** (a line that should have a citation but doesn't) → FAIL: "Unsourced bullet: '{line text}' in section '{section}'. Every item in the spec must cite its transcript or survey source. Unsourced prose = hallucination. Either add a citation, delete the line, or ask the user a follow-up question to ground it."
-
-   **Exceptions** (these do NOT need citations):
-   - Markdown headings (`#`, `##`, `###`)
-   - Table header rows and separator rows (`|---|---|`)
-   - Blockquote guidance lines the template itself ships (`> **Every bullet...`)
-   - Horizontal rules (`---`)
-   - Blank lines
-   - Phase verification commands (`- **Verification:** ...`) and phase dependency lines (`- **Depends on:** ...`) — these are scaffolding, not claims about user intent
-   - The literal sentinel "None — the user gave no explicit placement constraints." in Global Invariants (or its sentinel-row form `| — | None — the user gave no explicit placement constraints. | — | — | [from A-NNN reasoning] |`)
-   - Sentinel rows in `## State Transitions` (`| — | — | — | None — this feature has no state transitions | — | [from A-NNN reasoning] |`) and `## Contracts` (`| — | None — no observable contracts beyond internal helper signatures | — | — | — | [from A-NNN reasoning] |`) — these document the absence of typed rows, not the rows themselves
-
-4. **CITATION RESOLUTION CHECK — every A-NNN marker anywhere in the spec body MUST resolve to a real transcript answer.**
-
-   Scan the spec body for every `A-NNN` reference (inside any `[from ...]` or `[derived from ...]` marker). For each reference:
-   - If A-NNN does not exist in transcript.md → FAIL: "Dangling citation: spec references A-NNN at '{location}' but transcript.md has no such answer. This is hallucination."
-   - Exception: Q-NNN references (questions) are allowed in the transcript but NOT in spec citations — the spec cites answers, not questions. If you find a `[from Q-NNN]` marker → FAIL: "Spec cites a question (Q-NNN) instead of an answer (A-NNN). Change the citation to point at the answer."
-
-5. **SURVEY CITATIONS ON REQUIREMENTS — red-flag check.**
-
-   Walk the Locked and Flexible subsections of Functional Requirements and Non-Functional Requirements. If any FR or NFR has ONLY a `[from survey/...]` citation with no `[from A-NNN]` or `[derived from A-NNN]` companion → FAIL: "Requirement {ID} is sourced from the codebase survey but has no transcript answer backing it. This means Claude inferred a requirement from the codebase rather than from the user. Either find a transcript answer to cite, or delete the requirement. Reality describes what's there; the user says what to build."
-
-6. **For every Informational item:** Check it has a `[from A-NNN]` or `[from reality.md …]` citation. If missing → FAIL: "Informational item has no source citation."
-
-7. **Typed-section existence (Global Invariants / State Transitions / Contracts):**
-   - Section header `## Global Invariants` MUST exist in the spec. If missing → FAIL: "Global Invariants section missing — foundry decompose will have nothing to propagate to castings, and architectural-placement violations will slip through."
-   - Section content MUST be either (a) one or more GI-NNN rows with verbatim quotes + Locked-only `[from A-NNN]` citations, OR (b) a sentinel row in the documented form (`| — | None — the user gave no explicit placement constraints. | — | — | [from A-NNN reasoning] |`). If the section is empty, contains placeholder text, or contains invented (uncited) invariants → FAIL.
-   - If the transcript contains any answer tagged `[ARCH_INVARIANT]`, the Global Invariants section MUST contain at least one GI-NNN row citing that answer. Empty invariants when the transcript has tagged answers → FAIL: "Transcript has ARCH_INVARIANT-tagged answers but Global Invariants section is empty. Extract them."
-   - Section header `## State Transitions` MUST exist in the spec. If missing → FAIL: "## State Transitions section missing — Phase 6 PROBE-01, Phase 7 TEST-01, Phase 8 INTENT-01 require typed sections as their citation surface; missing this section is a TYPE-01 violation."
-   - Section content MUST be either (a) one or more ST-NNN rows in the documented 6-column form (`| ID | from-state | to-state | trigger | guard | citation |`) with Locked-only `[from A-NNN]` citations, OR (b) a sentinel row in the documented form (`| — | — | — | None — this feature has no state transitions | — | [from A-NNN reasoning] |`). The heading without a table or with an empty table → FAIL.
-   - Section header `## Contracts` MUST exist in the spec. If missing → FAIL: "## Contracts section missing — Phase 6 PROBE-01, Phase 7 TEST-01, Phase 8 INTENT-01 require typed sections as their citation surface; missing this section is a TYPE-01 violation."
-   - Section content MUST be either (a) one or more CT-NNN rows in the documented 6-column form (`| ID | surface | input | output | errors | citation |`) with Locked-only `[from A-NNN]` citations, OR (b) a sentinel row in the documented form (`| — | None — no observable contracts beyond internal helper signatures | — | — | — | [from A-NNN reasoning] |`). The heading without a table or with an empty table → FAIL.
-
-8. **Transcript sanity:**
-   - `transcript.md` MUST exist and MUST contain at least 3 A-NNN blocks. If fewer → FAIL: "Interview too shallow to produce a properly-cited spec. Return to R2 and ask more questions."
-   - The `## Appendix: Interview Transcript` section MUST be present in the spec and MUST contain the full byte content of transcript.md (excluding the transcript file's own frontmatter, which is redundant with the section header). After writing, verify: `grep -c "^## A-" spec.md` ≥ the count in transcript.md. If the appendix is truncated or missing → FAIL: "Transcript appendix missing or incomplete. The spec must be self-contained."
-
-**On any FAIL:** print a report listing every failed check with the specific item ID and reason, then:
-- If the fix is "re-classify Locked → Flexible", make the change inline in the draft and re-run the gate.
-- If the fix requires new user input (the user never answered the question that would produce a Locked quote), return to R2 INTERVIEW and ask the missing question using AskUserQuestion. Append the new Q/A to transcript.md, then re-run the gate.
-- If the fix is "remove hallucinated invariant", delete the uncited entry and re-run the gate.
-- Do NOT finalize the spec with any Verbatim-Fidelity failures. Do NOT output `<promise>SPEC FORGED</promise>`.
-
-**Why these checks are HARD:** Soft validation ("try to quote when possible") will not hold against the pressure to finalize. Making these blocking is the only way to prevent the drift we've seen in prior runs, where an interview answer like "operator stays generic, agent handles per-node like IDM" became an Informational line, got dropped by foundry decompose's empty invariants, and produced a multi-cycle revert. The verbatim contract is the mechanism that keeps user intent load-bearing through every downstream agent.
-
-### Report Issues
-If any non-verbatim check (file refs, pattern refs, coverage) finds issues, fix them in the spec before finalizing. Non-verbatim issues are soft — use judgment. Verbatim issues are hard — block finalization.
+Never finalize with a failure outstanding, and never output `<promise>SPEC FORGED</promise>` before exit 0. Making this blocking is what keeps Claude's wording from being passed downstream as the user's.
 
 VALIDATE_PROMPT_EOF
 
@@ -1647,60 +1404,9 @@ VALIDATE_PROMPT_EOF
 
 cat >> "$PROMPT_FILE" << 'FINAL_PROMPT_EOF'
 
-## FINALIZATION CONSTRAINTS — CRITICAL
+## FINALIZATION
 
-When the user says "done", "finalize", "finished", or similar:
-
-### SEQUENCE:
-1. **Read `transcript.md` in full.** You will need both its byte content (to paste into the Appendix) and its A-NNN index (to validate citations in step 3).
-2. Generate the full spec body (PHASE R3 template above) with complete citations on every bullet.
-3. **Append the Appendix.** After the `## Codebase References` section, append:
-   ```
-   ---
-
-   ## Appendix: Interview Transcript (EMBEDDED VERBATIM)
-
-   > This is the source of truth. Every citation marker in the spec above resolves to an answer block below.
-
-   ```
-   Then paste the full byte content of `transcript.md` — every Q-NNN and A-NNN block, the file header, everything. No truncation, no summary, no "[transcript continues]" ellipses. A byte-for-byte copy.
-4. Write the complete draft spec (body + appendix) to the spec path in a single Write call. (Use the canonical SPEC_PATH — the script needs a real file to validate.)
-4.2. **Run the R3.4 cold read** as the command's FINALIZATION SEQUENCE step 4.2 describes: size the spec with `spec-size.py`, spawn the `build-reader` agent on the draft spec, check its findings, and put what is left to the user as questions or a block of defaults before the spec is reviewed.
-4.5. **Run the R3.5 spec-review gate (PROBE-01 — `spec_format_version: v2.1`+ only).** Spawn the spec-reviewer agent (`plugins/forge/agents/spec-reviewer.md`, `id: PROBE-01`). This step names NO model for that spawn, deliberately — resolve it with the model resolution in the R3.5 step of `plan.md` (FINALIZATION SEQUENCE step 4.5), which reads forge's `model` user config option; when that option is unconfigured, spawn with no `model` parameter at all so the agent's own frontmatter pin governs. The agent reads `transcript.md` FIRST then the draft `spec.md`, and writes `{SESSION_DIR}/spec-review.json` with up to 5 A-NNN-cited ambiguity flags and a binary block/pass verdict. Then run:
-   ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate_spec_review.py" <SESSION_DIR>/spec-review.json <TRANSCRIPT_PATH>
-   ```
-   - Exit 0 AND `verdict == "pass"`: proceed to step 5.
-   - Exit 0 AND `verdict == "block"`: print each flag's `ambiguity` text, return to R2 INTERVIEW for resolution (the user's answers append to `transcript.md` as new A-NNN entries, same verbatim discipline as R2), re-run step 4 (regenerate the spec body re-reading the augmented transcript), re-run step 4.5. Loop until `verdict == "pass"`.
-   - Exit 1: validator rejected the spec-review.json (schema violation, dangling citation, advisory mode, budget exceeded, order violation, etc.). Read the printed FAIL: lines, fix the spec-review.json (or re-spawn the reviewer agent if it produced malformed output), re-invoke. Do NOT proceed to step 5 until exit 0 + `verdict == "pass"`.
-   - Exit 2: usage error. Fix the invocation.
-
-   `<promise>SPEC FORGED</promise>` is structurally unreachable until R3.5 passes. Phase 6 PROBE-01 only activates for `spec_format_version: v2.1`+ specs; v2.0 specs skip step 4.5 (the F0.5 step 2b stream-skip roster covers PROBE-01 for legacy v2.0 specs — no behavior change for v4.2.0-era dependent projects).
-5. **Run the deterministic R4 Verbatim-Fidelity Gate:**
-   ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py" <SPEC_PATH> <TRANSCRIPT_PATH>
-   ```
-   - Exit 0: proceed to step 6.
-   - Exit 1: read the printed failures, fix the spec (use Edit/Write on SPEC_PATH), re-run the script. Loop until exit 0. Do NOT proceed until the script exits 0. Do NOT output `<promise>SPEC FORGED</promise>` on exit 1.
-   - Exit 2: fix the invocation arguments.
-6. Write JSON spec to the JSON path.
-7. Write progress file with one line per user story marked [PENDING].
-8. Delete the state file using Write with empty content.
-9. **Do NOT delete `transcript.md`.** The embedded appendix is a copy; the standalone transcript.md remains as a working artifact. Downstream debugging and future re-spawns of forge (`/forge:resume`) depend on its continued existence.
-10. Output `<promise>SPEC FORGED</promise>`.
-11. STOP IMMEDIATELY.
-
-### ALLOWED ACTIONS:
-- Read any files needed for validation
-- Write the final spec, JSON, and progress files
-- Glob/Grep for validation checks
-- Delete state file
-
-### FORBIDDEN ACTIONS:
-- NO implementation of any kind
-- NO code changes
-- NO Task/Agent tool calls during finalization
-- NO offering to implement — the spec is the deliverable
+When the user says "done", "finalize", "finished", or similar, follow the **FINALIZATION SEQUENCE in the command's own text** (`plan.md`, the section "FINALIZATION — CRITICAL"). That is the one copy of the steps: the transcript appendix, the cold read (step 4.2), the spec review (step 4.5, PHASE R3.5 above), the validator gate (step 5, PHASE R4 above), the JSON spec, the build handoff (step 9.5: the commands the user pastes into a new session to build the spec), and `<promise>SPEC FORGED</promise>`. It also lists what is allowed and forbidden while finalizing.
 
 ### JSON SPEC FORMAT:
 Write the JSON spec with this structure:
@@ -1721,14 +1427,7 @@ Write the JSON spec with this structure:
 }
 ```
 
-### CRITICAL: SPEC FORGED MEANS STOP
-After outputting `<promise>SPEC FORGED</promise>`, you MUST stop. Do not:
-- Offer to implement the feature
-- Suggest next steps beyond "use /foundry --spec"
-- Make any code changes
-- Run any commands
-
-The spec is the deliverable. Foundry builds it.
+After `<promise>SPEC FORGED</promise>`, stop. The build handoff is the only next step you give. Do not offer to implement, change code or run commands. The spec is the deliverable; a builder builds it.
 
 FINAL_PROMPT_EOF
 
@@ -1808,7 +1507,7 @@ iteration: 1
 max_iterations: $MAX_QUESTIONS
 started_at: "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 spec_type: ""  # Set in the R-pre first look: GREENFIELD, MIGRATION, BUG_FIX, REFACTOR
-entrypoint_node_id: ""  # Set in R2 INTERVIEW (brownfield only): flow-graph node ID where new work attaches, user-confirmed in plan.md §R2 step 3
+entrypoint_node_id: ""  # Set in R2 INTERVIEW (brownfield only): flow-graph node ID where new work attaches, user-confirmed in references/brownfield.md R2 step 3
 entrypoint_anchor: ""  # Set in R2 INTERVIEW (brownfield only): file:line of the confirmed entrypoint node's anchor
 feature_name: "$FEATURE_NAME"
 feature_slug: "$FEATURE_SLUG"
