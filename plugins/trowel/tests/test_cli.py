@@ -128,7 +128,7 @@ def test_resume_reports_rounds_and_bumps_the_epoch(run):
     write_json(rdir / "checks" / "spec-r1.json", {"verdicts": [], "gaps": [{"id": "G-001", "file": "calc.py", "requirement_ids": ["FR-002"]}]})
     r = j(root, "resume", "--run", name)
     assert r["epoch"] == 2 and r["built"] == ["all"]
-    assert r["rounds"]["1"] == {"verify": [], "spec": [{"id": "G-001", "file": "calc.py", "requirement_ids": ["FR-002"]}], "fixed": False}
+    assert r["rounds"]["1"] == {"verify": [], "stuck": {}, "spec": [{"id": "G-001", "file": "calc.py", "requirement_ids": ["FR-002"]}], "fixed": False}
     git(root, "checkout", "-q", "main")
     assert "check it out first" in j(root, "resume", "--run", name)["stop"]
     assert "no run" in j(root, "resume", "--run", "ghost")["stop"]

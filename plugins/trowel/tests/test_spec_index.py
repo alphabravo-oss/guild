@@ -85,3 +85,12 @@ def test_spec_without_ids_is_numbered_by_top_level_items():
 def test_global_sections_are_kept_verbatim():
     g = spec_index.index_text(SPEC)["global_sections"]
     assert g.startswith("## Global Invariants") and "never plain HTTP" in g and "US-001" not in g
+
+
+def test_manual_steps_are_not_requirements():
+    import spec_index
+    spec = ("## Functional Requirements\n- **FR-001** the page loads\n\n## Manual Steps\n\nA person does these.\n\n"
+            "- **MS-001** the Harbor administrator creates the robot account\n\n## Build Order\n\nNone.\n")
+    idx = spec_index.index_text(spec)
+    assert idx["ids"] == ["FR-001"]
+    assert idx["manual_steps"] == "A person does these.\n\n- **MS-001** the Harbor administrator creates the robot account"

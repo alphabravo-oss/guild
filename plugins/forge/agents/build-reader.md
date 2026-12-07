@@ -32,6 +32,7 @@ Ask of every requirement, acceptance criterion and observable truth: *would a bu
 | `code_mismatch` | The spec says the code has or does something and the code does not: a file, symbol or line that is not there, a path that behaves differently, a field that never reaches the place the spec reads it. You must have read the code and you give file:line. |
 | `forced_sequence` | Text that makes many requirements one fixed sequence: a total order over units ("in that order"), one commit per unit, a check that must pass after each unit before the next starts. A builder reads this as "cannot be split or run in parallel". Report it whether or not it looks intended; the user decides. |
 | `missing_failure` | A requirement adds a call that can fail (a remote call, a write, a parse of outside input, an auth check) and nothing in the spec says what the user or caller sees when it does. Only for calls the spec itself adds. |
+| `not_buildable` | A requirement that no change to this repository can meet. It needs a person or something only a person has (an administrator of another system, a credential, a production console, an approval), or it is about how the work is delivered and not about the result (the order of commits, what a commit message contains, opening a pull request, a deploy). A builder can write code and tests and run commands here, nothing else. Say which of the two it is and what the person would have to do. |
 
 ## What is not a finding
 

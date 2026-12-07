@@ -22,6 +22,7 @@ cut down from joiner's land.py; joiner's frozen tests and its QA commits are gon
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import checks
@@ -299,6 +300,41 @@ def _fixcheck(root: Path, rdir: Path, rnd: int, base: str) -> list[dict]:
     return out
 
 
+def fail_key(f: dict) -> str:
+    """What a failure is about, in a form that survives a round: its id (V2-1, then V3-1) does not."""
+    span = re.search(r"`([^`]+)`", f.get("title") or "")
+    what = f.get("file") or (span.group(1) if span else f.get("title") or "")
+    names = "" if f.get("kind") == "integration" else ",".join(sorted(f.get("names") or []))
+    return f"{f.get('kind')}|{what}|{names}"
+
+
+def stuck(rdir: Path, upto: int) -> tuple[dict, dict]:
+    """What the fixers of rounds 1..``upto`` could not or would not fix: (gaps by id, failures by fail_key).
+
+    Each maps to ``{"outcome", "note", "round"}`` from the latest fix round that
+    took the item up, and only when that outcome was blocked or disputed with a
+    reason given. An item is parked once the round after that report still
+    finds it: the spec checker has re-judged the gap with the fixer's reason in
+    front of it, or code has re-run the failing check. A parked item gets no
+    further fixer and no further re-check; it goes to the report for a person."""
+    rdir = Path(rdir)
+    gaps: dict = {}
+    fails: dict = {}
+    for n in range(1, upto + 1):
+        keys = {f.get("id"): fail_key(f) for f in (read_json(rdir / "checks" / f"verify-r{n}.json", {}) or {}).get("failures") or []}
+        for path in sorted((rdir / "fixes").glob(f"r{n}-*.json")):
+            for fx in (read_json(path, {}) or {}).get("fixes") or []:
+                if not isinstance(fx, dict):
+                    continue
+                item = str(fx.get("item", ""))
+                into, key = (fails, keys[item]) if item in keys else (gaps, item)
+                if fx.get("outcome") in ("blocked", "disputed") and str(fx.get("note") or "").strip():
+                    into[key] = {"outcome": fx["outcome"], "note": str(fx["note"]), "round": n}
+                else:
+                    into.pop(key, None)
+    return gaps, fails
+
+
 def verify(root: Path, rdir: Path, rnd: int) -> dict:
     root, rdir = Path(root), Path(rdir)
     state = load_state(rdir)
@@ -349,9 +385,14 @@ def verify(root: Path, rdir: Path, rnd: int) -> dict:
                  tail(irec.get("tail", ""), 60), irec.get("failures"))
     # A new branch or tag is reported, never failed: in a shared repository another session may have made it,
     # and a fixer told to remove it could delete someone's work.
+    stuck_gaps, stuck_fails = stuck(rdir, rnd - 1)
+    for f in failures:
+        was = stuck_fails.get(fail_key(f))
+        if was:
+            f["parked"] = was
     start = set(state.get("refs_at_start") or [])
     new_refs = [r for r in branch_and_tag_refs(root) if r not in start and r != f"refs/heads/{state.get('branch')}"] if start else []
-    out = {"ok": True, "round": rnd, "head": sha, "failures": failures, "new_refs": new_refs,
+    out = {"ok": True, "round": rnd, "head": sha, "failures": failures, "stuck_gaps": stuck_gaps, "new_refs": new_refs,
            "checks": [{k: r[k] for k in ("cmd", "status", "new")} for r in results],
            "integration": {k: irec.get(k) for k in ("command", "exit", "seconds", "head")} if irec else None}
     write_json(rdir / "checks" / f"verify-r{rnd}.json", out)

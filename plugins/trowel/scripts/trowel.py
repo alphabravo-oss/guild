@@ -251,7 +251,7 @@ def cmd_resume(root: Path, a, rdir: Path) -> dict:
     rounds = {}
     for n in sorted(int(s.split(":")[1]) for s in done if s.startswith("verify:")):
         v = read_json(rdir / "checks" / f"verify-r{n}.json", {}) or {}
-        rounds[str(n)] = {"verify": v.get("failures"),
+        rounds[str(n)] = {"verify": v.get("failures"), "stuck": v.get("stuck_gaps") or {},
                           "spec": _spec_open(rdir, n) if (rdir / "checks" / f"spec-r{n}.json").is_file() else None,
                           "fixed": any((rdir / "fixes").glob(f"r{n}-*.json"))}
     built = sorted({actor for actor in (state.get("commits") or {}) if not actor.startswith("fix:")})

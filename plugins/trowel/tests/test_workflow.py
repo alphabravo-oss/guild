@@ -178,6 +178,19 @@ def test_round_cap_stops_fixing_and_reports_what_remains():
     assert d["result"]["agent_calls"]["total"] == 11
 
 
+def test_what_a_fixer_could_not_fix_is_parked_after_one_more_look():
+    d = _run("parked")
+    fixers = [x for x in d["labels"] if x.startswith("fix:")]
+    assert fixers == ["fix:all:r1", "fix:all:r2"]  # five rounds allowed; the parked items earn no third
+    r1, r2 = d["prompts"]["fix:all:r1"], d["prompts"]["fix:all:r2"]
+    assert "V1-1, G-001, G-002" in r1
+    assert "G-002" in r2 and "G-001" not in r2.split("\n")[0] and "V2-1" not in r2.split("\n")[0]
+    assert "Re-check only these gaps after fix round 1: G-001, G-002." in d["prompts"]["spec:r2"]  # the one more look
+    assert "fixes/r1-*.json" in d["prompts"]["spec:r2"]
+    assert "Re-check only these gaps after fix round 2: G-002." in d["prompts"]["spec:r3"]
+    assert any("parked" in c and "V3-1, G-001" in c for c in d["result"].get("concerns", [])) or "parked" in json.dumps(d["result"])
+
+
 def test_zero_rounds_reports_without_fixing():
     d = _run("no-rounds")
     assert not any(x.startswith("fix:") for x in d["labels"])

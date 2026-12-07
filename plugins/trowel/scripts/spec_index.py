@@ -16,7 +16,8 @@ clause is that line plus what belongs to it:
 
 An ID defined more than once (a bullet and a table row) gets every clause,
 joined by a blank line. The frontmatter, fenced code and an
-``## Appendix: Interview Transcript`` section are not indexed, and an ID
+``## Appendix: Interview Transcript`` section are not indexed, nor is a
+``## Manual Steps`` section (what the spec leaves to a person), and an ID
 prefix the appendix uses as a heading (drew's answer blocks, ``## A-001``) is
 a citation of the transcript, not a requirement, wherever it appears.
 
@@ -34,6 +35,7 @@ from common import ID_TOKEN
 
 FRONTMATTER_RE = re.compile(r"\A---\s*\n.*?\n---\s*\n", re.DOTALL)
 APPENDIX_RE = re.compile(r"^##\s+Appendix:\s*Interview\s+Transcript\b", re.IGNORECASE)
+MANUAL_RE = re.compile(r"^##\s+Manual\s+Steps\b", re.IGNORECASE)
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+")
 ITEM_RE = re.compile(r"^(\s*)(?:[-*+]|\d+[.)])\s+")
@@ -57,8 +59,14 @@ def _body_lines(text: str) -> list[str]:
     skip_to = text[: m.end()].count("\n") if m else 0
     in_fence = False
     in_appendix = False
+    in_manual = False
     for i, line in enumerate(lines):
         if i < skip_to or in_appendix:
+            out.append("")
+            continue
+        if not in_fence and re.match(r"^##\s", line):
+            in_manual = bool(MANUAL_RE.match(line))
+        if in_manual:  # a person's steps: no builder owns them and no checker judges them
             out.append("")
             continue
         if FENCE_RE.match(line):
@@ -160,7 +168,23 @@ def index_text(text: str) -> dict:
         "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
         "bytes": len(text.encode("utf-8")),
         "global_sections": global_sections(text),
+        "manual_steps": manual_steps(text),
     }
+
+
+def manual_steps(text: str) -> str:
+    """The body of the spec's ``## Manual Steps`` section: what the spec leaves to a person.
+
+    Its IDs are not requirements. The report carries the section so the steps are not lost."""
+    body, _ = split_transcript(text)
+    out, inside = [], False
+    for line in body.splitlines():
+        if re.match(r"^##\s", line):
+            inside = bool(MANUAL_RE.match(line))
+            continue
+        if inside:
+            out.append(line)
+    return "\n".join(out).strip()
 
 
 GLOBAL_TITLE = re.compile(r"invariant|constraint|mandatory|non-functional|global|out of scope", re.IGNORECASE)

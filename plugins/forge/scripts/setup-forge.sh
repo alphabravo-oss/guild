@@ -1190,6 +1190,18 @@ These are verification targets for foundry's INSPECT/ASSAY phases. Each must be 
 
 ---
 
+## Manual Steps
+
+> **What a person does, and a build does not.** A builder can change this repository and run commands in it. A step that needs an administrator of another system, a credential, an approval or a production console goes here, and so does a requirement about how the work is delivered (commit order, pull requests, deploys). trowel does not build or judge this section; it carries it into its report for the person. Do not put a step here to avoid deciding it: only what the user said a person will do, or what the cold read showed no build can do and the user chose to keep.
+
+- **MS-001** [from A-NNN]: [who does what, and when relative to the build: before it can start, or after it lands]
+
+When there are none, write this one line and nothing else:
+
+None — everything in this spec can be built and checked in the repository.
+
+---
+
 ## Build Order
 
 > **Write an order here only when someone asked for one.** A builder takes every ordering in a spec as binding: a chain of phases that each depend on the one before reads as "this cannot be split or run in parallel", and the whole spec is then built by one builder however large it is. Forge used to write three phases into every spec as its own sequencing. Do not: the builder plans the work from the requirements and the code, and does it better with the code in front of it.
@@ -1252,7 +1264,7 @@ Key files, functions, and patterns from the survey that inform this spec:
 3. Every "Codebase Integration" section must reference REAL files with line numbers from the survey
 4. The File Change Map must list EVERY file that will be modified or created
 5. Observable Truths must be user-perspective, verifiable, and include error cases
-6. The Build Order section holds only dependencies someone stated, each cited; verification commands belong in Test Strategy
+6. The Build Order section holds only dependencies someone stated, each cited; verification commands belong in Test Strategy. Write each command as it is typed from the repository root, with its directory when it runs somewhere else (\`cd platform && npm run test:ui\`), so a builder runs it where it works
 7. Test strategy must reference actual test patterns and name specific test files to create
 8. Technical Design must show current state AND proposed changes (not just proposed)
 9. Error handling must follow the project's existing pattern (reference specific examples)
@@ -1598,6 +1610,10 @@ Per domain, min 5 each. User-perspective, verifiable.
 - OT-001: [Statement a user or test can verify]
 -->
 [To be filled during interview]
+
+## Manual Steps
+
+[Only what a person must do and a build cannot; otherwise "None — everything in this spec can be built and checked in the repository."]
 
 ## Build Order
 

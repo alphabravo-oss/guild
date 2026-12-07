@@ -132,3 +132,24 @@ def test_bare_run_command_on_a_docker_line(tmp_path):
 def test_only_the_unit_test_named_falls_through_to_nothing(tmp_path):
     (tmp_path / "go.mod").write_text("module x\n")
     assert detect.integration(tmp_path, "Integration is out of scope; run `go test ./...`.\n") == {"found": None, "asked": True}
+
+
+def test_script_named_with_arguments_runs_where_the_script_is_defined(tmp_path):
+    # `npm run test:ui -- landing` runs the test:ui script, which lives one level down.
+    # Naming the command without its directory made the check run at a root with no package.json.
+    (tmp_path / "platform").mkdir()
+    (tmp_path / "platform" / "package.json").write_text('{"scripts": {"test:ui": "playwright test", "test": "vitest"}}')
+    spec = "- **Verification:** `cd platform && npm test` and `GHOST=1 npm run test:ui -- landing`; the end-to-end gate.\n"
+    r = detect.integration(tmp_path, spec)["found"]
+    assert r["command"] == "GHOST=1 npm run test:ui -- landing" and r["cwd"] == "platform" and r["exists"]
+    assert {"what": "npm on PATH", "command": "command -v npm"} in r["needs"]
+
+
+def test_script_the_build_writes_runs_in_the_directory_the_spec_names(tmp_path):
+    (tmp_path / "platform").mkdir()
+    (tmp_path / "platform" / "package.json").write_text('{"scripts": {"test": "vitest"}}')
+    r = detect.integration(tmp_path, "- **Verification:** `cd platform && npm run test:e2e`; the end-to-end gate.\n")["found"]
+    assert r["command"] == "npm run test:e2e" and r["cwd"] == "platform" and not r["exists"]
+    # No directory named: the one directory that has a package.json, since the root has none.
+    r = detect.integration(tmp_path, "- AC-2: the end-to-end suite passes: `npm run test:e2e`.\n")["found"]
+    assert r["cwd"] == "platform" and not r["exists"]
