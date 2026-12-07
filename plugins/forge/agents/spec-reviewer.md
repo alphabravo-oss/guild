@@ -51,6 +51,8 @@ The rubric is anchored to the A-NNN transcript, not to ideal-spec completeness. 
 - Two different typed-table rows cite the same A-NNN and make contradictory claims about it (e.g., CT-001 and GI-002 both cite A-005 but CT-001 says the surface accepts UTF-8 input while GI-002 says the invariant is ASCII-only).
 - A Locked FR quotes A-NNN verbatim, but the quote, in context of the full A-NNN body, admits multiple valid interpretations (e.g., A-007 body says "we use bcrypt or argon2 — both are fine for our threat model. Pick one when the spec is written"; FR-003 cites A-007 with the Locked quote "we use bcrypt" without resolving the OR).
 
+- A Locked item quotes option or question text from a Q-NNN block that the cited A-NNN **did not accept**: the user picked a different option, answered `Change some` and then changed that default in a later answer, or typed an answer in their own words that departs from the quoted text. The validator accepts a quote from the option an answer picked or the question it accepted; whether the user really accepted that sentence is yours to check.
+
 ### What you MUST NOT flag
 
 - **Missing detail the user never mentioned.** If no A-NNN discusses timeout behavior, you do NOT flag "the spec doesn't specify timeout behavior". No A-NNN = no flag.

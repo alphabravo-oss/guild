@@ -319,6 +319,16 @@ class Answer:
     tags: list[str] = field(default_factory=list)
     label: str = ""
     normalized_body: str = ""
+    # What a Locked item may quote for this answer: the answer body, plus,
+    # when the answer picked an option of its question (Q-NNN with the same
+    # number), the text of that option and of the question the user answered.
+    # An option pick comes back from AskUserQuestion as the label alone
+    # ("As the card says"), so the decision itself is stated in the option's
+    # description or, for a block of defaults, in the question.
+    quotable: str = ""
+    # Normalized labels of the options this answer picked, for those options
+    # that also carry a description.
+    picked_labels: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -381,7 +391,58 @@ def parse_transcript(text: str) -> dict[str, Answer]:
             label=label,
             normalized_body=normalize_for_compare(body),
         )
+    _attach_picked_options(text, answers)
     return answers
+
+
+QUESTION_BODY_RE = re.compile(
+    r"^##\s+Q-(\d+)[^\n]*\n(.*?)(?=^##\s+[AQ]-|^##\s+[A-Z]|\Z)",
+    re.MULTILINE | re.DOTALL,
+)
+_OPTIONS_MARKER_RE = re.compile(r"\*\*Options presented:\*\*", re.IGNORECASE)
+_QUESTION_MARKER_RE = re.compile(r"\*\*Question:\*\*", re.IGNORECASE)
+_OPTION_LINE_RE = re.compile(r"^\s*[-*]\s+(.+)$")
+# "label — description": the dash is already normalized to "-".
+_OPTION_SPLIT_RE = re.compile(r"\s+-\s+|:\s+")
+
+
+def _attach_picked_options(text: str, answers: dict[str, Answer]) -> None:
+    """Fill Answer.quotable and Answer.picked_labels from the paired question.
+
+    Q-NNN and A-NNN pair by number. An option counts as picked when its
+    label occurs in the answer body. Only then does the question's own
+    text become quotable, so an answer typed in the user's own words is
+    still checked against those words alone.
+    """
+    for ans in answers.values():
+        ans.quotable = ans.normalized_body
+    for match in QUESTION_BODY_RE.finditer(text):
+        ans = answers.get(f"A-{match.group(1)}")
+        if ans is None:
+            continue
+        q_body = match.group(2)
+        marker = _OPTIONS_MARKER_RE.search(q_body)
+        if not marker:
+            continue
+        stem = _QUESTION_MARKER_RE.sub("", q_body[: marker.start()])
+        picked_lines: list[str] = []
+        for line in q_body[marker.end():].splitlines():
+            m = _OPTION_LINE_RE.match(line)
+            if not m:
+                continue
+            option = normalize_for_compare(m.group(1))
+            parts = _OPTION_SPLIT_RE.split(option, maxsplit=1)
+            label = parts[0].strip()
+            description = parts[1].strip() if len(parts) > 1 else ""
+            if len(label) < 2 or label not in ans.normalized_body:
+                continue
+            picked_lines.append(option)
+            if description:
+                ans.picked_labels.append(label)
+        if picked_lines:
+            ans.quotable = " ".join(
+                [ans.normalized_body, *picked_lines, normalize_for_compare(stem)]
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -787,15 +848,27 @@ def _check_single_locked(
     # L4: at least one quoted string is a substring of some cited answer's
     # body, after whitespace + unicode normalization. Cosmetic differences
     # (smart quotes, em dash, line wrap) don't fail; semantic paraphrase does.
+    # A quote may also come from the option the answer picked, or from the
+    # question it accepted (see Answer.quotable).
     matched_any = False
+    label_only = True
     for quote in quotes:
         nq = normalize_for_compare(quote)
         for cid in cited_ids:
-            if nq in transcript_answers[cid].normalized_body:
+            ans = transcript_answers[cid]
+            if nq in ans.quotable:
                 matched_any = True
-                break
-        if matched_any:
-            break
+                if nq.strip(" .") not in {l.strip(" .") for l in ans.picked_labels}:
+                    label_only = False
+    if matched_any and label_only:
+        report.fail(
+            f"LOCKED_QUOTE_IS_LABEL: {item_id} in '{section}' quotes only the "
+            f"label of the option the user picked ('{quotes[0][:80]}'). A label "
+            f"does not say what was decided. Quote the option's description "
+            f"from the transcript's Q-NNN block, which states the decision; "
+            f"it is accepted as verbatim for the answer that picked it."
+        )
+        return
     if not matched_any:
         preview = quotes[0][:120].replace("\n", " ")
         cited_previews = "\n".join(
@@ -809,6 +882,8 @@ def _check_single_locked(
             f"    Fix: copy the user's actual words from the transcript "
             f"into the quote (whitespace and smart-quote differences are "
             f"already normalized — this is a real semantic mismatch). "
+            f"If the answer picked an option, the option's text in the "
+            f"Q-NNN block of the same number may be quoted. "
             f"Or re-classify the item as Flexible."
         )
         report.verbatim_violated.add(item_id)
@@ -844,7 +919,7 @@ def check_opportunistic_fidelity(
         for quote in quotes:
             nq = normalize_for_compare(quote)
             for cid in cited_ids:
-                if nq in transcript_answers[cid].normalized_body:
+                if nq in transcript_answers[cid].quotable:
                     matched = True
                     break
             if matched:
@@ -1382,9 +1457,7 @@ def check_typed_sections(
                     statement_cell = cells[1] if len(cells) > 1 else ""
                     if statement_cell:
                         normalized_stmt = normalize_for_compare(statement_cell)
-                        normalized_body = normalize_for_compare(
-                            transcript_answers[cited_aid].body
-                        )
+                        normalized_body = transcript_answers[cited_aid].quotable
                         if (
                             normalized_stmt
                             and normalized_stmt not in normalized_body

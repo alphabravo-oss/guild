@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/forge-4.6.0-1E88E5?style=flat-square" alt="forge 4.6.0"/>
+  <img src="https://img.shields.io/badge/forge-4.7.0-1E88E5?style=flat-square" alt="forge 4.7.0"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -52,7 +52,7 @@ Forge has no modes to pick. Before the survey it takes a first look at your requ
 | **R0 SURVEY** | Explore agents map architecture, data, surface, and infra of the target directories in parallel (4 agents, or 1 for a small target); when the request names existing code each also traces the request through it and lists where it assumes something the code does not do | `survey/architecture.md`, `survey/data.md`, `survey/surface.md`, `survey/infra.md` |
 | **R1 SYNTHESIZE** | Merges survey outputs into one grounded reality document | `survey/reality.md` |
 | **R1.5 RESEARCH** | Runs when the request adds, upgrades or leans on a dependency or external API: targeted online research for library versions, API shapes, common gotchas | inline citations in subsequent stages |
-| **R2 INTERVIEW** | Adaptive `AskUserQuestion` interview; brownfield mode adds flow-graph + node-by-node hop confirmation; **INTV-01** captures implicit environmental facts as `A-AUTO-NNN` entries | `transcript.md` (every answer tagged `A-NNN` with `[IMPLICIT_FACT:*]` markers) |
+| **R2 INTERVIEW** | Adaptive `AskUserQuestion` interview that asks individually only the decisions the code cannot settle and puts the rest to you as blocks of defaults; brownfield mode adds flow-graph + node-by-node hop confirmation; **INTV-01** captures implicit environmental facts as `A-AUTO-NNN` entries | `transcript.md` (every answer tagged `A-NNN` with `[IMPLICIT_FACT:*]` markers) |
 | **R3 SPEC** | Writes `spec.md` with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables (**TYPE-01**); brownfield runs additionally write `flow-delta.json` | `spec.md`, optional `flow-delta.json` |
 | **R3.5 PROBE** | Adversarial reviewer (**PROBE-01**) reads the draft spec as a Foundry teammate would; flags ambiguities, missing citations, contradictory `[from A-NNN]` chains | `PROBE-NNN` findings appended to spec, resolved before SPEC FORGED |
 | **R4 VALIDATE** | `validate-spec.py` mechanically checks file references, citations, coverage, verbatim Locked-fidelity, and `spec_format_version` frontmatter (**TYPE-02**) | non-zero exit on any failure |

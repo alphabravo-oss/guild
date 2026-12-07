@@ -20,6 +20,7 @@ Unlike traditional spec interviews that ask generic questions, Forge:
 - **Traces your request through the code** and asks about every place where it assumes something the code does not do.
 - **Notices work that is already divided** into cards or tickets and asks whether you want one spec per unit.
 - **Grounds every question** in real code and verified library facts.
+- **Asks only what you alone can answer.** Decisions forge would recommend anyway come to you as a numbered block of defaults to accept or change, not one question each.
 - **Produces foundry-native specs** with tagged requirement IDs, verbatim transcript appendix, and (for brownfield) a flow delta against the existing system.
 
 ## How it works
