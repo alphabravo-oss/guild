@@ -64,7 +64,7 @@ def test_meta_phases_match_every_phase_call():
 
 
 def test_the_script_stays_small():
-    assert len(SCRIPT.read_text(encoding="utf-8").splitlines()) <= 215
+    assert len(SCRIPT.read_text(encoding="utf-8").splitlines()) <= 226
 
 
 def test_single_builder_run_makes_five_agent_calls(single):
@@ -79,7 +79,7 @@ def test_single_builder_run_makes_five_agent_calls(single):
 def test_code_is_told_the_running_agent_count(single):
     calls = [c["calls"] for c in single["commands"]]
     assert calls[0] is None  # no run state before init
-    assert calls[1] == {"epoch": 0, "total": 3, "by": {"clerk": 2, "builder": 1}}
+    assert calls[1] == {"epoch": 0, "total": 3, "by": {"clerk": 2, "builder": 1}, "died": []}
     assert calls[2]["total"] == 5 and "concerns" in calls[2]
 
 
@@ -189,6 +189,20 @@ def test_what_a_fixer_could_not_fix_is_parked_after_one_more_look():
     assert "fixes/r1-*.json" in d["prompts"]["spec:r2"]
     assert "Re-check only these gaps after fix round 2: G-002." in d["prompts"]["spec:r3"]
     assert any("parked" in c and "V3-1, G-001" in c for c in d["result"].get("concerns", [])) or "parked" in json.dumps(d["result"])
+
+
+def test_an_agent_that_gives_nothing_is_tried_again_in_place():
+    d = _run("retry")
+    assert d["labels"].count("build:all") == 2 and d["result"]["status"] == "done"
+    assert d["result"]["agent_calls"]["by"]["builder"] == 1  # a retry is the same call, not another against the cap
+
+
+def test_when_no_agent_can_run_the_run_pauses_and_says_how_to_continue():
+    d = _run("outage")
+    r = d["result"]
+    assert r["status"] == "paused" and "paused, not failed" in r["message"] and "usage limit" in r["message"]
+    assert r["died"][0] == "build:all" and "clerk:verify:r1" in r["died"]
+    assert d["labels"].count("build:all") == 3 and "clerk:report" not in d["labels"]
 
 
 def test_zero_rounds_reports_without_fixing():

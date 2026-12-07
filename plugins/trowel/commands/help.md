@@ -39,6 +39,8 @@ agents and no MCP server.
 - `--max-agents N`: a hard cap on agent calls for the run (default 60); the report still runs when it is reached.
 - `--after RUN`: a new build on top of a finished run's code (after the spec changed, or for more fix rounds). It keeps that
   run's base commit, so a check the earlier run left failing still counts as a failure. Be on the branch that has its work.
+- A run pauses when agents stop answering (a usage limit, an API outage), after trying each one three times. In the same
+  session, saying "continue" resumes that same workflow run: finished agent calls are not repeated.
 - `--resume RUN`: continue a stopped run from its last completed step (on its `trowel/<run>` branch).
 
 The reasons for each step are in the plugin's README.

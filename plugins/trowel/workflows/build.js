@@ -17,13 +17,14 @@ export const meta = {
 const A = args || {}
 const PLUGIN = A.plugin_root, ROOT = A.project_root, RUN = A.run, RESUME = !!A.resume
 if (!PLUGIN || !ROOT || !RUN) return { status: 'error', message: 'trowel-build needs args.plugin_root, args.project_root and args.run; launch it with /trowel:build' }
+const RETRIES = 2
 let MAX_ROUNDS = Number.isInteger(A.max_rounds) && A.max_rounds >= 0 ? A.max_rounds : 2
 let CAP = Number.isInteger(A.max_agents) && A.max_agents >= 4 ? A.max_agents : 60
 const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`
 const T = `${q(`${PLUGIN}/scripts/trowel`)} --root ${q(ROOT)}`, RR = `--run ${q(RUN)}`
 
 let RDIR = '', EPOCH = 0, BASE = '', COMMANDS = {}, INTEG = null, PLAN = null, SPLIT = false, slice = {}, R = 0
-const concerns = [], timeline = [], calls = { total: 0, by: {} }
+const concerns = [], timeline = [], calls = { total: 0, by: {} }, died = [] // died: agents that gave nothing after every retry
 const note = m => { timeline.push(m); log(m) }, concern = m => { concerns.push(m); note(`concern: ${m}`) }
 class Stop { constructor(status, message) { this.status = status; this.message = message } }
 // What crosses parallel()'s boundary is cloned and loses its class; all() carries a Stop as data and this rebuilds it.
@@ -34,11 +35,19 @@ const result = (status, message, extra) => ({ status, message, run: RUN, run_dir
 const call = async (kind, prompt, opts, last) => {
   if (calls.total >= CAP - (last ? 0 : 1)) throw new Stop('capped', `the run reached its cap of ${CAP} agent calls`)
   calls.total++; calls.by[kind] = (calls.by[kind] || 0) + 1
-  return agent(prompt, opts)
+  // agent() gives null when the agent dies on an API error (a usage limit, an outage). Try again before giving it up:
+  // a retry is the same call, so it is not counted against the cap.
+  for (let i = 0, err; ; i++) {
+    const r = await agent(prompt, opts).catch(e => { err = e; return null })
+    if (r) return r
+    if (i === RETRIES) { died.push(opts.label); if (err) throw err; return null }
+    note(`${opts.label} returned nothing; trying it again (${i + 1} of ${RETRIES})`)
+  }
 }
+const PAUSED = label => `${label} returned nothing after ${RETRIES + 1} tries, so the run is paused, not failed. This is what a usage limit or an API outage looks like${died.some(d => d !== label) ? `; these also gave nothing: ${died.filter(d => d !== label).join(', ')}` : ''}. Everything finished so far is kept. When agents can run again, continue this same run; the agents that gave nothing run again.`
 // A builder, checker or fixer that dies does not end the run; the next code check sees what it left.
 const soft = async (kind, prompt, opts) => {
-  try { return await call(kind, prompt, opts) } catch (e) { if (asStop(e)) throw asStop(e); concern(`${opts.label} failed: ${e && e.message ? e.message : e}`); return null }
+  try { const r = await call(kind, prompt, opts); if (!r) concern(`${opts.label} returned nothing after ${RETRIES + 1} tries`); return r } catch (e) { if (asStop(e)) throw asStop(e); concern(`${opts.label} failed: ${e && e.message ? e.message : e}`); return null }
 }
 // parallel() turns a throw into null; all() rethrows the first Stop after the barrier. A Stop is passed
 // through the barrier as {stop, status, message}, because a class instance does not survive the clone.
@@ -58,7 +67,7 @@ const GAPS = obj({ file: str('the file you wrote'), open: { type: 'array', items
 const FIXER = obj({ file: str(), fixed: strs('item ids'), disputed: strs(), blocked: strs() })
 
 const parse = (label, r) => {
-  if (!r) throw new Stop('error', `${label}: the agent returned nothing`)
+  if (!r) throw new Stop('paused', PAUSED(`clerk:${label}`)) // a clerk only runs one command: when it gives nothing, no agent can run
   let out
   try { out = JSON.parse(String(r.output).trim()) } catch (e) { throw new Stop('error', `${label}: the command printed no JSON: ${String(r.output).slice(0, 300)}`) }
   if (out.ok === false && out.error) throw new Stop('error', `${label}: ${out.error}`)
@@ -66,7 +75,7 @@ const parse = (label, r) => {
 }
 const wait = 'It prints one JSON line. If that line contains "pending": true, run the exact same command again, and keep doing so until it prints a line without "pending". Put the final line, exactly as printed, in output.'
 // --calls hands code the running count; a run's state exists only after init.
-const counted = last => RDIR ? ` --calls ${q(JSON.stringify({ epoch: EPOCH, total: calls.total + 1, by: { ...calls.by, clerk: (calls.by.clerk || 0) + 1 }, ...(last ? { concerns } : {}) }))}` : ''
+const counted = last => RDIR ? ` --calls ${q(JSON.stringify({ epoch: EPOCH, total: calls.total + 1, by: { ...calls.by, clerk: (calls.by.clerk || 0) + 1 }, died, ...(last ? { concerns } : {}) }))}` : ''
 const clerk = async (label, ph, command, job, last) => parse(label, await call('clerk', `Run this one command with the Bash tool, with the tool's timeout set to 600000, and report what it prints. Do nothing else: do not edit files, fix anything or interpret the result.
 
     ${T}${counted(last)}${job ? ` --job ${job}-e${EPOCH}` : ''} ${command}
@@ -210,6 +219,6 @@ Write ${RDIR}/fixes/r${R}-${sid}.json.`, { label: `fix:${sid}:r${R}`, phase: 'Fi
 } catch (e) {
   const s = asStop(e)
   if (s && s.status === 'capped' && RDIR) { concern(s.message); return await finish('capped') }
-  if (s) return result(s.status, s.message)
+  if (s) return result(s.status, s.message, { died })
   throw e
 }
