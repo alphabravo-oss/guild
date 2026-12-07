@@ -81,6 +81,10 @@ Start a new specification interview.
 
 Resume an interrupted interview. Lists in-progress sessions, lets you select one, picks up at the exact phase where it left off.
 
+### `/forge:amend [TROWEL_RUN]`
+
+After a build. Reads the trowel report (the latest finished run of a forge spec, or the one named), sorts what it left into unfinished work and decisions, asks you only the decisions (a dispute between the spec and the code, a requirement that needs a person, one that cannot be checked), records the answers in the transcript, updates the spec through the same review and validator gates, and prints the command for the next build.
+
 ### `/forge:cleanup`
 
 Clean up Forge state files. Asks whether to remove state only or state + survey data. **Does not** delete completed specs in `docs/specs/`.
