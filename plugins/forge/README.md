@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/forge-4.11.0-1E88E5?style=flat-square" alt="forge 4.11.0"/>
+  <img src="https://img.shields.io/badge/forge-4.12.0-1E88E5?style=flat-square" alt="forge 4.12.0"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -94,6 +94,7 @@ The `spec.md` carries:
 |---|---|
 | `/forge:plan "<feature description>"` | Run the full interview; produces `spec.md` |
 | `/forge:resume` | Pick up an interrupted interview from `state.md` |
+| `/forge:amend [RUN]` | After a trowel build: decide what its report left open, update the spec, get the command for the next build |
 | `/forge:cleanup` | Remove all interview state files for a run |
 | `/forge:help` | Show plugin help |
 

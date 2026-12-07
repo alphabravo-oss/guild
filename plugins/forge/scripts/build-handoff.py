@@ -277,18 +277,50 @@ def build(spec: Path, root: Path, size_json: Path | None) -> str:
     return "\n".join(out) + "\n"
 
 
+def continue_note(root: Path, run: str) -> str:
+    """What to do first so a new build keeps what an earlier one built."""
+    state = load_json(root / "trowel-archive" / run / "state.json") or {}
+    report = load_json(root / "trowel-archive" / run / "report.json") or {}
+    branch, head = str(state.get("branch") or ""), str(report.get("head") or "")
+
+    def ok(*args: str) -> bool:
+        try:
+            return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=30, check=False).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
+    here = subprocess.run(["git", "-C", str(root), "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
+    if head and ok("merge-base", "--is-ancestor", head, "HEAD") or here == branch:
+        first = f"This continues `{run}`: the checkout you are in already has its code, so start the new session here."
+    elif branch and ok("rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"):
+        first = (f"This continues `{run}`. Its code is on branch `{branch}`, which the current checkout does not contain. "
+                 f"Check it out (or merge it) first, or the new build starts without that work:\n\n```\ngit checkout {branch}\n```")
+    else:
+        first = (f"This continues `{run}`, but its branch `{branch}` is gone and its last commit is not in the current checkout. "
+                 "Find where that work went before building, or the new build starts without it.")
+    left = [f for f in report.get("failures") or [] if isinstance(f, dict)]
+    note = ("\n\nA new build is a new run: it re-checks every requirement against the code that is there and builds what is missing. "
+            "It measures failing checks against its own starting commit, so a check that already fails there is not reported as new")
+    note += (f"; the earlier run ended with {len(left)} failing: " + "; ".join(str(f.get("title", ""))[:140] for f in left[:3]) + ". Fix or accept those yourself."
+             if left else ".")
+    return first + note + "\n\n"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("spec")
     ap.add_argument("--root", default=".")
     ap.add_argument("--size-json", dest="size_json")
     ap.add_argument("--out")
+    ap.add_argument("--continue-from", dest="continue_from", help="a finished trowel run whose code the next build keeps")
     args = ap.parse_args()
     spec, root = Path(args.spec), Path(args.root)
     if not spec.is_file():
         print(f"build-handoff: no spec at {spec}", file=sys.stderr)
         return 2
     text = build(spec, root, Path(args.size_json) if args.size_json else None)
+    if args.continue_from:
+        text = text.replace("### trowel\n", "### trowel\n\n" + continue_note(root, args.continue_from), 1)
     if args.out:
         Path(args.out).write_text(text, encoding="utf-8")
     sys.stdout.write(text)
