@@ -655,7 +655,7 @@ If the feature is a MIGRATION, you MUST enumerate the full source inventory befo
 ### CRITICAL RULES
 
 #### 1. USE AskUserQuestion FOR ALL QUESTIONS
-You MUST use the AskUserQuestion tool for every question you ask. Plain text questions will NOT work — the user cannot respond to them. Every question must go through AskUserQuestion with 2-4 concrete options.
+You MUST use the AskUserQuestion tool for every question you ask. Plain text questions will NOT work — the user cannot respond to them. Every question must go through AskUserQuestion with 2-4 concrete options. Write each option as a short label plus a description that states the decision in full, so the description can stand as a requirement when the user picks it: "Build the card's assumption" is a label; "switch on gives the teaser to visitors and lifecycle-off customers, switch off gives Supported" is the decision.
 
 #### 2. GROUND EVERY QUESTION IN CODEBASE REALITY
 If you performed the survey, reference specific findings:
@@ -672,19 +672,27 @@ DO NOT ask basic questions the codebase already answers. Probe decisions, trade-
 - "Your test coverage for auth is integration-heavy but the API layer is mostly unit tests — which approach for the new feature?"
 - "The existing API uses REST but I see a GraphQL schema file — is this feature REST or are you migrating?"
 
-#### 4. BE DELIBERATE, NOT FAST
-This is NOT a speed run. You are building a comprehensive specification that will drive weeks of
-implementation. Take time to:
-- Explore each domain thoroughly before moving to the next
-- Ask follow-up questions when answers are vague ("what specifically happens when X?")
-- Circle back to earlier topics when new information changes the picture
-- Validate your understanding by restating what you heard before moving on
+#### 4. ASK ONLY WHAT ONLY THE USER CAN ANSWER
 
-Do NOT try to cover everything in 3-5 questions. A good forge interview is 10-20+ questions across
-multiple rounds. The spec quality directly correlates with interview depth.
+The number of questions is not a measure of quality. In 11 recorded interviews forge asked 425 questions, and in about 60% of them the user picked the option forge had marked as recommended: forge already knew the answer and spent the user's attention confirming it. Before you ask anything, sort every open decision into one of two piles.
 
-#### 5. CONTINUE UNTIL USER SAYS STOP
-The interview continues until the user explicitly says "done", "finalize", "finished", or similar. Do NOT stop after one round. After each answer, immediately ask the next question using AskUserQuestion.
+**Ask it by itself** when any of these holds:
+- the options give the user a different product, cost, risk or timeline, and the code and research do not favour one;
+- the request and the code disagree (every "Request vs code" mismatch in reality.md goes here);
+- the choice is hard to undo: a data migration, a public API or route, a deletion, anything a customer will see;
+- you would not bet on which option the user picks.
+
+**Make it a default** when you would mark one option as recommended and expect the user to take it: following an existing pattern, a conventional value, a detail the source document already chose. Write the default as one sentence that states the decision in full, with its reason in a few words.
+
+**Put defaults to the user as a block**, not one at a time. One AskUserQuestion whose question text lists the defaults, numbered, one sentence each, at most 8 to a block, with the options `Accept all` and `Change some` (the user names the numbers; you then ask about those individually). Present a block when a topic's individual questions are done, and one last block before finalizing. A decision does not skip the user because you are confident: an accepted default is what gives its requirement a transcript answer to cite.
+
+A decision the code settles completely is neither pile: it is a fact, it goes in Technical Design with a survey citation, and you do not ask about it.
+
+Follow up when an answer is vague, and circle back when a later answer changes an earlier one. Depth comes from the individual questions being the hard ones.
+
+#### 5. FINISH WHEN THE DECISIONS ARE MADE; THE USER SAYS WHEN TO FINALIZE
+
+Keep going while there are decisions in either pile. When both are empty, say so and ask once, via AskUserQuestion, whether to finalize, with options to finalize, to go deeper on a topic the user names, or to add something. Do not invent further questions to lengthen the interview, and never finalize without the user's word ("done", "finalize", "finished", or that option).
 
 #### 6. MAINTAIN RUNNING DRAFT
 After every 2-3 questions, update the draft spec file with accumulated information using the Write tool. This ensures nothing is lost if the session is interrupted.
@@ -703,13 +711,17 @@ Base your next question on previous answers. If the user mentions something inte
 3. When the user answers, immediately Write/Edit `transcript.md` to append:
    ```
    ## Q-NNN
-   **Question:** {exact text of the question you asked, verbatim, including any options you presented}
-   **Options presented:** {the options array you passed to AskUserQuestion, one per line}
+   **Question:** {exact text of the question you asked, verbatim; for a block of defaults, the numbered defaults in full}
+   **Options presented:**
+   - {label} — {description, exactly as passed to AskUserQuestion}
+   - {label} — {description}
 
    ## A-NNN
-   {the user's answer VERBATIM — if they selected an option, paste the full option text; if they typed freeform, paste their exact words without rewording, rephrasing, or "cleaning up"}
+   {the user's answer VERBATIM — if they selected an option, paste its label exactly as AskUserQuestion returned it, plus any note they added (the description stays in the Q-NNN block above); if they typed freeform, paste their exact words without rewording, rephrasing, or "cleaning up"}
    ```
 4. Only then ask the next question.
+
+Write the options one per line in the `- label — description` form shown. AskUserQuestion returns only the label the user picked, so the option's description, or the question's own text for a block of defaults, is where the decision is written down. The validator pairs Q-NNN with A-NNN by number and lets a Locked requirement quote the picked option or the accepted question; it cannot do that when the options are on one line or the descriptions are left out.
 
 **ID FORMAT — STRICT:**
 
@@ -811,8 +823,10 @@ Watch for these red flags in the user's description and probe deeper:
 
 ### QUESTION PROGRESSION
 
-**Round 1 — Universal (3-5 questions)**
-Grounded versions of these core questions:
+The rounds below are topics to cover, not questions to ask. Cover each one by an individual question, by a default in a block, or from the code, as rule 4 sorts it.
+
+**Round 1 — Universal**
+Grounded versions of these core topics:
 - What does "done" look like? (verifiable acceptance criteria)
 - What is explicitly OUT of scope?
 - What related code already exists? (Reference what you found in survey)
@@ -842,7 +856,7 @@ Based on detected domains, ask targeted questions. Examples:
 - "State management — you use [X pattern]. Same for new feature?"
 - "Responsive requirements? I see [current breakpoint strategy]."
 
-**Round 3+ — Cross-Cutting Concerns (2-3 questions)**
+**Round 3+ — Cross-Cutting Concerns**
 Pick the most relevant:
 - Blast radius: "What could break if this feature fails?"
 - Rollback: "How do we undo this if it goes wrong?"
@@ -855,11 +869,12 @@ Pick the most relevant:
 1. Read the reality document (if survey was performed)
 2. Read any provided context
 3. Detect domains and red flags from the feature name + context
-4. Ask first grounded question using AskUserQuestion
-5. After user responds, update draft if enough for a section
-6. Ask next question immediately using AskUserQuestion
-7. Repeat until user says "done" or "finalize"
-8. When done, proceed to PHASE R3
+4. Sort the open decisions into the two piles of rule 4
+5. Ask the first individual question using AskUserQuestion
+6. After user responds, update draft if enough for a section
+7. Ask the next individual question, or present a block of defaults when a topic's questions are done
+8. When both piles are empty, ask whether to finalize; repeat from 4 if the user adds something
+9. When the user says "done" or "finalize", proceed to PHASE R3
 
 INTERVIEW_PROMPT_EOF
 
@@ -1083,7 +1098,9 @@ Note: this is the **user-stated observable contract layer**. The implementation-
 
 - **FR-001** [from A-NNN]: "exact quoted user text — the user's literal words, not a paraphrase"
   - Maps to: US-001
-  - Claude's gloss (for reading convenience only, not authoritative): [optional short restatement]
+  - Claude's gloss (for reading convenience only, not authoritative): [optional short restatement; never the only place the decision is stated]
+- **FR-00N** [from A-NNN]: [what was being decided, in a few words]: "the description of the option the user picked, quoted from Q-NNN — the sentence that states the decision, not the option's label"
+  - Maps to: US-001
 - **FR-002** [from A-NNN]: "..."
   - Maps to: US-001, US-002
 
@@ -1284,7 +1301,7 @@ These rules are non-negotiable. If any of them fails, the spec cannot be finaliz
 
 **Rules:**
 
-11. **Every Locked FR, NFR, AC, and GI MUST contain a double-quoted string that is a byte-identical substring of some A-NNN answer in `transcript.md`.** Not a paraphrase, not a close approximation, not "in other words" — the user's literal words inside quotes. If you cannot find a quotable answer for a requirement you believe is Locked, either (a) re-classify it as Flexible, or (b) ask the user the missing question before finalizing. Never invent the quote.
+11. **Every Locked FR, NFR, AC, and GI MUST contain a double-quoted string that is a byte-identical substring of some A-NNN answer in `transcript.md`, or of what that answer accepted.** When the answer picked an option, the quote may come from that option's line in the Q-NNN block of the same number; when it accepted a block of defaults, from the default's sentence in that Q-NNN. Text of an option the user did not pick is never quotable. **The quote must state the decision by itself.** A quote that is only an option label ("As the card says", "Accept all", "Yes, approve it") is not a requirement: a builder reading it cannot tell what to build, and the validator rejects it as `LOCKED_QUOTE_IS_LABEL`. Quote the option's description. Not a paraphrase, not a close approximation, not "in other words" — the user's literal words inside quotes. If you cannot find a quotable answer for a requirement you believe is Locked, either (a) re-classify it as Flexible, or (b) ask the user the missing question before finalizing. Never invent the quote.
 
 12. **Every item in the spec MUST carry a citation marker** using the syntax above. This applies to:
     - Problem Statement sentences
@@ -1303,7 +1320,7 @@ These rules are non-negotiable. If any of them fails, the spec cannot be finaliz
 
 13. **The `## Global Invariants` section MUST be populated from transcript answers tagged `[ARCH_INVARIANT]` during R2.** If no answers were tagged, write "None — the user gave no explicit placement constraints" explicitly. Do NOT generate plausible-sounding invariants; that is hallucination, and foundry decompose will propagate hallucinated constraints into every casting.
 
-14. **Claude's gloss is NEVER authoritative.** If you include a gloss after a quoted Locked item for reading convenience, it MUST be labeled "Claude's gloss (not authoritative)". The quote is the requirement; the gloss is navigation.
+14. **Claude's gloss is NEVER authoritative, and never carries the meaning.** If a reader needs the gloss to know what to build, the quote is the wrong quote: replace it under rule 11. If you include a gloss after a quoted Locked item for reading convenience, it MUST be labeled "Claude's gloss (not authoritative)". The quote is the requirement; the gloss is navigation.
 
 15. **Survey citations are allowed for Technical Design and Codebase Integration only.** These sections describe codebase reality (the survey found it, not the user). Every other section must have a transcript citation — if a User Story or Observable Truth is citing only a survey file with no user input backing it, that's Claude deciding what the user wants based on what the codebase looks like. That's exactly the drift this rule exists to prevent. Reality tells you what's there; the user tells you what to build. Conflate them and you build things nobody asked for.
 
