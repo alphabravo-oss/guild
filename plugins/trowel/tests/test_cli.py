@@ -268,3 +268,22 @@ def test_resume_runs_again_what_a_dead_agent_left(run):
     r = j(root, "resume", "--run", name)
     assert r["built"] == [] and r["rounds"]["1"]["fixed"] is False
     assert j(root, "resume", "--run", name)["built"] == ["all"]  # only the invocation that just stopped counts
+
+
+def test_preflight_sees_node_modules_that_is_behind_the_lockfile(repo):
+    import land
+    lock = {"packages": {"": {"name": "web"}, "node_modules/left-pad": {"version": "1.3.0"},
+                         "node_modules/@radix-ui/react-slider": {"version": "1.5.0"},
+                         "node_modules/@esbuild/win32-x64": {"version": "0.20.0", "optional": True},
+                         "node_modules/@ghost/ui": {"resolved": "packages/ui", "link": True}}}
+    write(repo, "web/package.json", '{"scripts": {"build": "tsc"}}')
+    write(repo, "web/package-lock.json", json.dumps(lock))
+    write(repo, ".gitignore", "node_modules/\n")
+    cmds = {"build": [{"cmd": "npm run build", "cwd": "web"}]}
+    (repo / "web" / "node_modules").mkdir()
+    assert land.stale_installs(repo, cmds) == []  # no record of what was installed: nothing to compare
+    write(repo, "web/node_modules/.package-lock.json", json.dumps({"packages": {"node_modules/left-pad": {"version": "1.3.0"}}}))
+    assert land.stale_installs(repo, cmds) == [("web", "npm ci", ["@radix-ui/react-slider"])]
+    write(repo, "web/node_modules/.package-lock.json", json.dumps({"packages": {
+        "node_modules/left-pad": {"version": "1.3.0"}, "node_modules/@radix-ui/react-slider": {"version": "1.5.0"}}}))
+    assert land.stale_installs(repo, cmds) == []

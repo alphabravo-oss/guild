@@ -156,6 +156,33 @@ def missing_installs(root: Path, commands: dict) -> list[tuple[str, str]]:
     return out
 
 
+def stale_installs(root: Path, commands: dict) -> list[tuple[str, str, list[str]]]:
+    """(cwd, install command, packages) for each directory the project's commands run in whose node_modules is behind
+    its package-lock.json: the lockfile names a package, or a version of one, that is not installed.
+
+    This is a checkout that pulled a commit adding a dependency and was never re-installed. Every build there fails
+    with "Cannot find module", and it reads as the project being broken at the base commit when only the install is
+    old. npm records what it installed in node_modules/.package-lock.json, so the two files are compared directly;
+    nothing is run. Optional packages (other platforms' binaries) and workspace links are not expected to be there.
+    Other package managers keep no such record, so they are left to the hint in the stop message."""
+    out = []
+    for cwd in sorted({c.get("cwd") or "" for k in ("build", "lint", "test") for c in commands.get(k, [])}):
+        d = Path(root) / cwd
+        want = (read_json(d / "package-lock.json", {}) or {}).get("packages")
+        have = (read_json(d / "node_modules" / ".package-lock.json", {}) or {}).get("packages")
+        if not isinstance(want, dict) or not isinstance(have, dict):
+            continue
+        behind = [k.rpartition("node_modules/")[2] for k, v in want.items()
+                  if k.startswith("node_modules/") and isinstance(v, dict) and not v.get("optional") and not v.get("link")
+                  and (have.get(k) or {}).get("version") != v.get("version")]
+        if behind and git(root, "check-ignore", "-q", f"{Path(cwd) / 'node_modules'}/").returncode == 0:
+            out.append((cwd, "npm ci", sorted(set(behind))))
+    return out
+
+
+MISSING_MODULE = re.compile(r"Cannot find module|TS2307|Module not found|Cannot resolve|ERR_MODULE_NOT_FOUND|No module named|cannot find package")
+
+
 def preflight(root: Path, rdir: Path, integ: dict | None, extra_needs: list[str] = ()) -> dict:
     """Run what the integration check needs, its dry start, and the base build.
     Records the check in state and marks ``preflight`` when everything passes."""
@@ -175,6 +202,12 @@ def preflight(root: Path, rdir: Path, integ: dict | None, extra_needs: list[str]
         ran.append({"what": f"installing dependencies in {cwd or '.'} (no node_modules there)", "cmd": cmd, "exit": r["exit"],
                     "tail": tail(r["tail"], 15)})
         installed.append(f"{cwd or '.'} had no node_modules; preflight ran `{cmd}` there")
+    for cwd, cmd, behind in stale_installs(root, state.get("commands", {})):
+        some = ", ".join(behind[:3]) + (f" and {len(behind) - 3} more" if len(behind) > 3 else "")
+        r = checks.run_command(cmd, Path(root) / cwd, timeout=900)
+        ran.append({"what": f"installing dependencies in {cwd or '.'} (node_modules there is behind the lockfile: {some})", "cmd": cmd,
+                    "exit": r["exit"], "tail": tail(r["tail"], 15)})
+        installed.append(f"node_modules in {cwd or '.'} was behind package-lock.json ({some}); preflight ran `{cmd}` there")
     for c in state.get("commands", {}).get("build", []):
         r = checks.run_at(root, rdir, state["base_commit"], c, retry_failed=True)
         ran.append({"what": "the build at the base commit", "cmd": c["cmd"], "exit": r["exit"], "tail": tail(r["tail"], 15)})
@@ -195,6 +228,11 @@ def preflight(root: Path, rdir: Path, integ: dict | None, extra_needs: list[str]
         if any(x["exit"] in checks.NOT_SET_UP for x in failed):
             stop += ("Exit 126 or 127 means a tool the command needs is missing or cannot run: the project's "
                      "dependencies are probably not installed in this checkout (for example `npm ci`, `uv sync`). ")
+        if any(MISSING_MODULE.search(x["tail"] or "") for x in failed):
+            stop += ("A module that cannot be found usually means this checkout's installed dependencies are older than its "
+                     "lockfile or manifest, not that the code is broken: install them again here (`npm ci`, `pnpm install "
+                     "--frozen-lockfile`, `uv sync`, `go mod download`) and resume. trowel runs the base build in a copy that "
+                     "uses this checkout's installed dependencies. ")
         stop += f"Fix this, then continue with /trowel:build --resume {state.get('run')}."
         return {"ok": False, "stop": stop, "ran": ran, "integration": integ}
     return {"ok": True, "stop": "", "ran": ran, "integration": integ, "warnings": warnings}
