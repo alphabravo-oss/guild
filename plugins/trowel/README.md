@@ -99,6 +99,7 @@ low-effort clerk agent runs and copies back.
 trowel-archive/<run>/
   state.json                steps done with timestamps, plan, commits per actor, agent calls
   spec.md, spec-index.json  the spec as built, and every requirement ID with its verbatim clause
+  transcript.md             a forge spec's interview transcript, kept out of the spec the agents read
   plan.json, slices/        the plan and the slice briefs (split builds only)
   checks/                   code checks per round, per-slice and merged spec checks, end-to-end records
   fixes/                    each fixer's report per round

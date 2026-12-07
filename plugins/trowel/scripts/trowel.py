@@ -118,7 +118,12 @@ def cmd_init(root: Path, a) -> dict:
             return {"ok": False, "stop": f"could not create branch trowel/{a.run}: {r.stderr.strip()}"}
         branch = f"trowel/{a.run}"
     write_json(rdir / "spec-index.json", index)
-    (rdir / "spec.md").write_text(text, encoding="utf-8")
+    # The agents read the run's copy of the spec. It leaves out the interview transcript a forge
+    # spec embeds (no requirement is defined there); the transcript is kept beside it.
+    body, transcript = spec_index.split_transcript(text)
+    (rdir / "spec.md").write_text(body, encoding="utf-8")
+    if transcript:
+        (rdir / "transcript.md").write_text(transcript, encoding="utf-8")
     commands = detect.detect(root)
     try:
         spec_rel = str(spec.resolve().relative_to(root.resolve()))
@@ -165,7 +170,10 @@ def cmd_preflight(root: Path, a, rdir: Path) -> dict:
         # A resume after "fix this, then continue": the repository may have changed since
         # init named the check, so name it again from the stored spec; a check the finder
         # agent named stays when detection finds nothing.
-        found = detect.integration(root, (rdir / "spec.md").read_text(encoding="utf-8"))
+        stored = (rdir / "spec.md").read_text(encoding="utf-8")
+        if (rdir / "transcript.md").exists():  # init named the check from the whole spec
+            stored += "\n" + (rdir / "transcript.md").read_text(encoding="utf-8")
+        found = detect.integration(root, stored)
         integ = found["found"] or state.get("integration")
     pf = land.preflight(root, rdir, integ, a.need or [])
     return {"ok": True, "blocked": pf["stop"], "integration": pf["integration"], "ran": pf["ran"],
