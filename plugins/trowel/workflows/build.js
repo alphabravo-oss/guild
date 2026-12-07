@@ -50,7 +50,7 @@ const call = async (kind, prompt, opts, last) => {
     note(`${opts.label} returned nothing; trying it again (${i + 1} of ${RETRIES})`)
   }
 }
-const PAUSED = label => `${label} returned nothing after ${RETRIES + 1} tries, so the run is paused, not failed. This is what a usage limit or an API outage looks like${died.some(d => d !== label) ? `; these also gave nothing: ${died.filter(d => d !== label).join(', ')}` : ''}. Everything finished so far is kept. When agents can run again, continue this same run; the agents that gave nothing run again.`
+const PAUSED = label => `${label} returned nothing after ${RETRIES + 1} tries, so the run is paused, not failed. This is what a usage limit or an API outage looks like${died.some(d => d !== label) ? `; these also gave nothing: ${died.filter(d => d !== label).join(', ')}` : ''}. Everything finished so far is kept. When agents can run again, continue this same run; the agents that gave nothing run again, on the same models. To continue on another model instead: /trowel:build --resume ${RUN} --model <opus|sonnet|haiku|fable|inherit> (or --builder-model, --fixer-model, --checker-model, --planner-model for one role).`
 // A builder, checker or fixer that dies does not end the run; the next code check sees what it left.
 const soft = async (kind, prompt, opts) => {
   try { const r = await call(kind, prompt, opts); if (!r) concern(`${opts.label} returned nothing after ${RETRIES + 1} tries`); return r } catch (e) { if (asStop(e)) throw asStop(e); concern(`${opts.label} failed: ${e && e.message ? e.message : e}`); return null }

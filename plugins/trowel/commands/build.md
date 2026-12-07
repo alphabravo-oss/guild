@@ -12,7 +12,8 @@ disable-model-invocation: "true"
 ```
 
 You launch trowel's build as the `trowel:trowel-build` workflow (`${CLAUDE_PLUGIN_ROOT}/workflows/build.js`) and report
-what it returns. The script holds the whole flow; you do not build, verify or run trowel commands yourself.
+what it returns. The script holds the whole flow; you do not build, verify or run trowel commands yourself, with the
+one exception in step 3.
 
 ## 1. Read the parsed arguments
 
@@ -35,7 +36,28 @@ Then say one line and wait; do not poll:
 trowel is building <spec> as run <args.run> (workflow <runId>). If agents stop answering it pauses and can be continued here; from another session, /trowel:build --resume <args.run>. /trowel:model changes the models of the agents it has not started yet.
 ```
 
-## 3. When it returns
+## 3. While it runs: the user asks about or changes the models
+
+Each role runs on a model: `builder` and `fixer` on `opus`, `checker` (the spec-checker) and `planner` on `inherit`
+(this session's model), unless the launch flags said otherwise. When the user asks which models the run is on, or
+asks in any words to change them ("put the fixers on sonnet", "use haiku for the rest", "opus is out, switch"), run
+this one command with the Bash tool, taking the three values from the `args` of step 1:
+
+```
+'<args.plugin_root>/scripts/trowel' --root '<args.project_root>' model --run '<args.run>' [--model M] [--builder-model M] [--fixer-model M] [--checker-model M] [--planner-model M]
+```
+
+- `M` is `opus`, `sonnet`, `haiku`, `fable` or `inherit`. `--model` is every role; a role's own flag wins over it.
+  With no model flag the command only shows the models.
+- It prints one JSON line. Say which roles changed (`changed`), the run's models now (`models`), and repeat
+  `applies`: the change reaches every agent the run has not started yet (a slice whose dependencies are still
+  building, the next spec check, the next fix round), not one already running.
+- It is the only trowel command you run yourself, and it changes nothing but the models. Do not stop, restart or
+  resume the workflow for it: the script picks the change up by itself. The user can also type `/trowel:model`.
+- If the run has already returned `paused`, a change made this way is not seen by "continue in this session"; see
+  `paused` below.
+
+## 4. When it returns
 
 The workflow returns `{status, message, run, run_dir, report, counts, mode, rounds, agent_calls, concerns, timeline}`,
 and `died` when it is `paused`.
@@ -62,7 +84,7 @@ and `died` when it is `paused`.
   **When the user wants to continue on another model** (the paused one hit its limit), continuing in place cannot do
   it: the agent that gave nothing runs again exactly as it was first handed over. Use
   `/trowel:build --resume <run> --model <M>` (or a role's own flag) instead, which starts the workflow afresh from the
-  run's record with the new models.
+  run's record with the new models. Tell the user that command; `message` names it too.
 - `error`: show `message` and the last lines of `timeline`. A rerun with `--resume <run>` continues from the last
   completed step.
 

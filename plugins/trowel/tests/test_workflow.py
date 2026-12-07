@@ -206,6 +206,7 @@ def test_when_no_agent_can_run_the_run_pauses_and_says_how_to_continue():
     d = _run("outage")
     r = d["result"]
     assert r["status"] == "paused" and "paused, not failed" in r["message"] and "usage limit" in r["message"]
+    assert "To continue on another model instead: /trowel:build --resume r --model" in r["message"]
     assert r["died"][0] == "build:all" and "clerk:verify:r1" in r["died"]
     assert d["labels"].count("build:all") == 3 and "clerk:report" not in d["labels"]
 

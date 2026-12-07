@@ -361,3 +361,16 @@ def test_resume_takes_new_models_and_the_report_says_what_changed(run):
     assert plain["ok"]
     j(root, "report", "--run", "plain")
     assert "- Models: builder sonnet, fixer opus, checker inherit, planner inherit." in (root / "trowel-archive" / "plain" / "report.md").read_text()
+
+
+def test_the_build_command_tells_the_session_how_to_change_models_mid_run():
+    """The session that launched a run is the one a person asks; its instructions must name the command and its limits."""
+    text = (PLUGIN / "commands" / "build.md").read_text(encoding="utf-8")
+    assert "model --run '<args.run>'" in text and "It is the only trowel command you run yourself" in text
+    for flag in ("--model M", "--builder-model M", "--fixer-model M", "--checker-model M", "--planner-model M"):
+        assert flag in text, flag
+    for name in ("opus", "sonnet", "haiku", "fable", "inherit"):
+        assert f"`{name}`" in text, name
+    assert "--resume <run> --model <M>" in text  # a paused run cannot switch models in place
+    model = (PLUGIN / "commands" / "model.md").read_text(encoding="utf-8")
+    assert 'scripts/trowel" --root "${CLAUDE_PROJECT_DIR:-$PWD}" model $ARGUMENTS' in model
