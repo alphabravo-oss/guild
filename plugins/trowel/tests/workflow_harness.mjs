@@ -85,6 +85,8 @@ const SCENARIOS = {
   'retry': { die: { 'build:all': 1 } },
   // No agent can run (a usage limit): the builder gives nothing three times, then the clerk does, and the run pauses.
   'outage': { die: { 'build:all': 99, 'clerk:verify:r1': 99, 'spec:r1': 99 } },
+  // The spec-checker gives nothing while every other agent answers: the run reports, and says nothing was checked.
+  'spec-died': { die: { 'spec:r1': 99 } },
   // --max-rounds 0: what round 1 finds is reported, never fixed.
   'no-rounds': { rounds: [{ failures: [], open: [gap('G-001')] }], maxRounds: 0 },
   // A split's failures and gaps go to the slices that own them.

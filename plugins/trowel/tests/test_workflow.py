@@ -341,3 +341,14 @@ def test_resume_takes_new_models():
     d = _run("resume-models")
     assert _cmds(d)[0] == "resume --run 'r' --fixer-model 'sonnet'"
     assert _models(d)["fix:all:r1"] == "sonnet"
+
+
+def test_a_spec_check_that_answered_is_not_reported_as_producing_nothing(single, split):
+    for d in (single, split, _run("find-fix"), _run("parked")):
+        assert not any("produced nothing" in c for c in d["result"]["concerns"]), d["result"]["concerns"]
+
+
+def test_a_spec_check_that_gave_nothing_is_a_concern_and_the_run_still_reports():
+    d = _run("spec-died")
+    assert d["result"]["status"] == "done" and d["labels"][-1] == "clerk:report"
+    assert any("the spec check of round 1 produced nothing; requirements are reported unchecked" in c for c in d["result"]["concerns"])

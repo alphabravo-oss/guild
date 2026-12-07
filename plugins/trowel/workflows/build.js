@@ -209,11 +209,11 @@ Other slices may be building in this tree at the same time; you own only: ${slic
     ])
     const failures = v.failures || []
     if (s) open = [...parked, ...(s.open || []).map(g => known[g.id] || (known[g.id] = g)).filter(g => !parked.some(p => p.id === g.id))]
+    else concern(`the spec check of round ${R} produced nothing; ${R === 1 ? 'requirements are reported unchecked' : 'its gaps keep their last status'}`)
     const stuck = v.stuck_gaps || {} // a re-check answers only for the gaps it was given; parked ones stay open without one
     parked = open.filter(g => stuck[g.id]); live = open.filter(g => !stuck[g.id])
     const liveFails = failures.filter(f => !f.parked), held = [...failures.filter(f => f.parked), ...parked].map(x => x.id)
     if (held.length) note(`round ${R}: parked for a person, no further fix rounds: ${held.join(', ')}`)
-    else concern(`the spec check of round ${R} produced nothing; ${R === 1 ? 'requirements are reported unchecked' : 'its gaps keep their last status'}`)
     note(`round ${R}: ${failures.length} code-check failures, ${open.length} open gaps`)
     if (!liveFails.length && !live.length) { if (held.length) concern(`parked after a fixer could not or would not fix them, and a second look left them standing: ${held.join(', ')}; they are in the report for your call`); break }
     if (R > MAX_ROUNDS) { concern(`after ${MAX_ROUNDS} fix rounds these remain: ${[...failures, ...open].map(x => x.id).join(', ')}`); break }
