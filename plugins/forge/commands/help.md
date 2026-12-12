@@ -8,7 +8,7 @@ Please explain the following to the user:
 
 ## What is Forge?
 
-**Forge plans. Foundry builds.**
+**Forge plans. Trowel builds.**
 
 Forge is a codebase-aware specification engine for Claude Code. It runs parallel codebase research before asking a single question, then walks you through a grounded interview, then writes a foundry-ready spec with classified, citation-backed requirements.
 
@@ -149,7 +149,10 @@ If any check fails, R3 has to fix it before R4 will pass.
 
 ```
 1. Forge plans:    /forge:plan "my feature"
-2. Foundry builds: /foundry:start "my feature" --spec docs/specs/my-feature.md
+2. Trowel builds:  /trowel:build forge-specs/my-feature/spec.md
+3. Forge amends:   /forge:amend        (only when the build report leaves decisions open)
 ```
 
-Forge plans. Foundry builds. You ship.
+Forge prints the exact build command at the end of step 1. Trowel is the preferred builder. Foundry builds the same spec (`/foundry:start "my feature" --spec forge-specs/my-feature/spec.md`) and is the one to use for a browser audit, a MIGRATION spec, a brownfield flow delta, `--temper` or `--nyquist`.
+
+Forge plans. Trowel builds. You ship.

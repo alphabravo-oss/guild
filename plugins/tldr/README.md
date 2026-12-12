@@ -20,7 +20,7 @@
 >
 > tldr fixes the output the way [adhoc](../adhoc) fixes the reasoning: **at the runtime, not the prompt.** A SessionStart hook loads a 10-rule ruleset into every new session, so the shaping is already on before you type anything.
 
-Forge plans. Foundry builds. adhoc thinks before it answers. **tldr says it in one line.**
+Forge plans. Trowel builds. adhoc thinks before it answers. **tldr says it in one line.**
 
 ---
 
