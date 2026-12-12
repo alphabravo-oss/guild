@@ -5,8 +5,10 @@ environment and plans the work; builders write it test-first, reusing what the p
 checked against the spec the moment it lands; code runs the project's own build, lint, tests and real end-to-end
 check; fixers take every finding in one batch; and the report gives a verdict with evidence for every requirement.
 
-It is a separate plugin from forge and foundry and changes neither. It reads any Markdown spec: a forge spec, or a
-hand-written one.
+**trowel is the Guild's preferred builder.** Forge ends each run with the `/trowel:build` command for the spec it
+wrote, and `/forge:amend` turns a trowel report into the next build. [foundry](../foundry) remains for what only it
+has: a browser audit of the running app, a MIGRATION spec's coverage diff, a brownfield flow delta, `--temper` and
+`--nyquist`. trowel reads any Markdown spec: a forge spec, or a hand-written one.
 
 ## Use
 
@@ -14,6 +16,7 @@ hand-written one.
 /trowel:build docs/specs/metrics/spec.md
 /trowel:build spec.md --max-rounds 1
 /trowel:build --resume metrics-20261016-101500
+/trowel:build spec.md --after metrics-20261016-101500
 /trowel:build spec.md --model sonnet --builder-model opus
 /trowel:model --fixer-model sonnet
 ```
@@ -43,6 +46,14 @@ for every agent the run has not started yet. Without `--run` it takes the latest
 - The clerks, and the finder that names an end-to-end check, always run on the session's model at low effort.
 - The report lists the models the run ended on and how many times they were changed.
 
+**When a run pauses.** If agents stop answering (a usage limit, an API outage), trowel tries each one three times,
+then pauses the run and says so. In the same session, say "continue": the same workflow run resumes and finished
+agent calls are not repeated. From any other session, use `--resume RUN`.
+
+**After the report.** The report and the closing message end with a **Next** line naming the command to run. When
+the run left decisions open on a forge spec, that is `/forge:amend RUN`: it asks you the decisions, updates and
+re-seals the spec, and prints a `/trowel:build <spec> --after RUN` command that builds on top of this run's code.
+
 You need a git repository with a clean working tree, `python3`, and the project's own toolchain. trowel works on a new
 branch, `trowel/<run>`, commits there, never pushes, and never creates or moves any other branch or tag. Everything
 else it writes goes to `trowel-archive/<run>/`, which ignores itself in git. Run one build per working tree; to run
@@ -54,7 +65,8 @@ several at once, give each its own clone or worktree.
 |---|---|
 | Requirement IDs (`FR-1`, `AC-014`, any short capital prefix) | Tracks, checks, fixes and reports each one. |
 | No IDs, just a list | Numbers the top-level items `SPEC-1`, `SPEC-2`, ... and warns. |
-| A seal (`sealed_by: validate-spec.py sha256:...`) | Refuses to build if the spec changed after sealing. |
+| A seal (`sealed_by: forge validate-spec.py sha256:...`, written by forge at validation) | Refuses to build if the spec changed after sealing. |
+| A `## Manual Steps` section | Leaves it out of the build and the verdicts, and carries it into the report as written. |
 | No seal | Builds it as given, with a note. |
 | A named end-to-end check ("run `make e2e`") | Runs it in code every round. Without one, build, lint and unit tests only. |
 
@@ -88,7 +100,7 @@ with care. On a larger UI spec (37 requirements, seven slices) it finished unatt
 | 5. Fix | One fixer per slice gets every failure and gap in one batch and stays inside the gap. A behavioural fix needs a test that fails before and passes after, which code re-runs on the pre-fix commit. Code re-checks everything; the spec-checker re-checks only the gaps it reported. At most `--max-rounds`. | fixer, then code + spec-checker |
 | 6. Report | A verdict per requirement with evidence, gaps fixed and open, a "needs your call" list for anything a fixer could not or would not change (parked after one more look confirmed it, so no further fix round is spent on it), the spec's `## Manual Steps` section carried over as written, timings and agent calls. | code |
 
-A typical split run makes 20-30 agent calls; a single-builder run with nothing to fix makes 5.
+A typical split run makes 20-30 agent calls; a single-builder run with nothing to fix makes 6.
 
 ## What is code and what is an agent
 

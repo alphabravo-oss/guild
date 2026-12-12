@@ -23,6 +23,9 @@ Foundry is a Claude Code plugin that takes a Forge-produced spec and runs an **a
 
 The discipline is the product. Every mechanism in Foundry exists to keep the spec intact across the build.
 
+> [!NOTE]
+> **[trowel](../trowel) is now the Guild's preferred builder** for most specs: the same forge spec, far fewer agents, no server. Use Foundry when you need what only it has: a browser audit of the running app (`--url`), a MIGRATION spec's coverage diff, a brownfield flow delta, `--temper` stress testing, or `--nyquist` regression tests.
+
 ---
 
 ## Mental model

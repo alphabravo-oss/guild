@@ -2,24 +2,24 @@
 
 <img src=".github/assets/the-guild.png" alt="The Guild — smiths and scribes at work: one hammers at the anvil, one drafts at the bench, one carries the finished piece away" width="760"/>
 
-<img src=".github/assets/tagline.svg" alt="Forge plans. Foundry builds. adhoc keeps Claude honest. tldr says it in one line. You ship." width="760"/>
+<img src=".github/assets/tagline.svg" alt="Forge plans. Trowel builds. adhoc keeps Claude honest. tldr says it in one line. You ship." width="760"/>
 
 <br/>
 
-**13 plugins for Claude Code.** A spec engine, a build engine, two always-on rule layers, and a bench of specialists.
+**14 plugins for Claude Code.** A spec engine, two build engines, two always-on rule layers, and a bench of specialists.
 
 <br/>
 
 <a href="#-quick-start"><img src="https://img.shields.io/badge/QUICK_START-1E88E5?style=for-the-badge&logoColor=white" alt="Quick start"/></a>
-<a href="#-the-guild"><img src="https://img.shields.io/badge/13_PLUGINS-8E44AD?style=for-the-badge" alt="13 plugins"/></a>
+<a href="#-the-guild"><img src="https://img.shields.io/badge/14_PLUGINS-8E44AD?style=for-the-badge" alt="14 plugins"/></a>
 <a href="#-deeper"><img src="https://img.shields.io/badge/DOCS-F57C00?style=for-the-badge" alt="Docs"/></a>
 <a href="./LICENSE"><img src="https://img.shields.io/badge/MIT-2E7D32?style=for-the-badge" alt="MIT"/></a>
 
 <a href="https://github.com/alphabravo-oss/guild/stargazers"><img src="https://img.shields.io/github/stars/alphabravo-oss/guild?style=flat-square&color=FFC107" alt="Stars"/></a>
 <a href="https://github.com/alphabravo-oss/guild/issues"><img src="https://img.shields.io/github/issues/alphabravo-oss/guild?style=flat-square&color=607D8B" alt="Issues"/></a>
 <img src="https://img.shields.io/github/last-commit/alphabravo-oss/guild?style=flat-square&color=607D8B" alt="Last commit"/>
-<img src="https://img.shields.io/badge/agents-44-00897B?style=flat-square" alt="44 agents"/>
-<img src="https://img.shields.io/badge/commands-60-6D4C41?style=flat-square" alt="60 commands"/>
+<img src="https://img.shields.io/badge/agents-48-00897B?style=flat-square" alt="48 agents"/>
+<img src="https://img.shields.io/badge/commands-66-6D4C41?style=flat-square" alt="66 commands"/>
 
 <br/>
 
@@ -42,19 +42,25 @@
 <code>/forge:plan</code>
 </td>
 <td width="33%" align="center" valign="top">
+<h2>🧱</h2>
+<b><a href="plugins/trowel">trowel</a></b><br/>
+<sub>Builds the spec.<br/><b>The preferred builder.</b></sub><br/><br/>
+<code>/trowel:build</code>
+</td>
+<td width="33%" align="center" valign="top">
 <h2>🏭</h2>
 <b><a href="plugins/foundry">foundry</a></b><br/>
-<sub>Builds the spec.<br/>Fully autonomous.</sub><br/><br/>
+<sub>The heavyweight build.<br/>8 inspect streams.</sub><br/><br/>
 <code>/foundry:start</code>
 </td>
+</tr>
+<tr>
 <td width="33%" align="center" valign="top">
 <h2>⚗️</h2>
 <b><a href="plugins/crucible">crucible</a></b><br/>
 <sub>Foundry, mini.<br/>No MCP, no interview.</sub><br/><br/>
 <code>/crucible:build</code>
 </td>
-</tr>
-<tr>
 <td width="33%" align="center" valign="top">
 <h2>🤖</h2>
 <b><a href="plugins/crew">crew</a></b><br/>
@@ -67,14 +73,14 @@
 <sub>Blocks citations<br/>it never verified.</sub><br/><br/>
 <code>always on</code>
 </td>
+</tr>
+<tr>
 <td width="33%" align="center" valign="top">
 <h2>⚡</h2>
 <b><a href="plugins/tldr">tldr</a></b><br/>
 <sub>Action first.<br/>No preamble.</sub><br/><br/>
 <code>always on</code>
 </td>
-</tr>
-<tr>
 <td width="33%" align="center" valign="top">
 <h2>🔍</h2>
 <b><a href="plugins/holmes">holmes</a></b><br/>
@@ -87,14 +93,14 @@
 <sub>Drives the app.<br/>Doesn't read code.</sub><br/><br/>
 <code>/ux-review:run</code>
 </td>
+</tr>
+<tr>
 <td width="33%" align="center" valign="top">
 <h2>🎨</h2>
 <b><a href="plugins/damu">damu</a></b><br/>
 <sub>De-AI my UI.<br/>19 slop signatures.</sub><br/><br/>
 <code>/damu:remediate</code>
 </td>
-</tr>
-<tr>
 <td width="33%" align="center" valign="top">
 <h2>🧹</h2>
 <b><a href="plugins/tidy">tidy</a></b><br/>
@@ -107,26 +113,26 @@
 <sub>Describe the flow.<br/>Get a passing spec.</sub><br/><br/>
 <code>/e2e:write</code>
 </td>
+</tr>
+<tr>
 <td width="33%" align="center" valign="top">
 <h2>🕸️</h2>
 <b><a href="plugins/weave">weave</a></b><br/>
 <sub>Authors Workflow<br/>scripts on demand.</sub><br/><br/>
 <code>/weave:make</code>
 </td>
-</tr>
-<tr>
 <td width="33%" align="center" valign="top">
 <h2>📖</h2>
 <b><a href="plugins/webster">webster</a></b><br/>
 <sub>Harvester-shaped docs<br/>that cite their sources.</sub><br/><br/>
 <code>/webster:plan</code>
 </td>
-<td colspan="2"></td>
+<td></td>
 </tr>
 </table>
 
 
-<sub><img src="https://img.shields.io/badge/forge-4.13.0-1E88E5?style=flat-square" alt="forge 4.13.0"/> <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
+<sub><img src="https://img.shields.io/badge/forge-4.13.0-1E88E5?style=flat-square" alt="forge 4.13.0"/> <img src="https://img.shields.io/badge/trowel-0.4.0-F57C00?style=flat-square" alt="trowel 0.4.0"/> <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
 
 
 </div>
@@ -137,7 +143,7 @@
 
 ```bash
 claude plugin marketplace add alphabravo-oss/guild
-for p in forge foundry adhoc tldr; do claude plugin install "$p@guild"; done
+for p in forge trowel adhoc tldr; do claude plugin install "$p@guild"; done
 ```
 
 > [!WARNING]
@@ -145,30 +151,42 @@ for p in forge foundry adhoc tldr; do claude plugin install "$p@guild"; done
 > no warning, exit 0. Install in a loop, or one command per plugin.
 
 ```bash
-/forge:plan "workloads page listing running pods with status and logs"   # → spec.md
-/foundry:start pioneer --spec docs/specs/workloads-page.md               # → shipped
+/forge:plan "workloads page listing running pods with status and logs"   # → forge-specs/workloads-page/spec.md
+/trowel:build forge-specs/workloads-page/spec.md                         # → built, checked, reported
+/forge:amend                                                             # → decide what the report left open
 ```
 
+Forge ends its run by printing the build command for that spec, flags included, ready to paste into a new session.
+
+> [!IMPORTANT]
+> **trowel is the preferred builder.** It builds the same forge spec as foundry with far fewer agents and no MCP
+> server, and it scored level with or above foundry in blind reviews of the same feature
+> ([numbers](plugins/trowel#results)). Reach for foundry when you need what only it has: a browser audit, a
+> migration's coverage diff, a brownfield flow delta, stress testing (`--temper`) or generated regression tests
+> (`--nyquist`). See [Which builder](#-which-builder).
+
 > [!NOTE]
-> `adhoc` and `tldr` need no setup — they are live on your next session. `foundry` bundles its own MCP server since 4.7.0 — installing the plugin is all the wiring there is. If you ever registered the old standalone entry, remove it (`claude mcp remove foundry`): it starts a second server that silently defeats the `model` option.
+> `adhoc` and `tldr` need no setup — they are live on your next session. `trowel` needs a git repository with a clean working tree and `python3`; it has no server to wire.
 
 > [!TIP]
-> Forge and foundry each declare a `model` option that moves their config-steerable agents onto a different model — per session:
+> Each trowel role takes a model at launch (`--model`, `--builder-model`, `--fixer-model`, `--checker-model`, `--planner-model`), and `/trowel:model` changes them while a run is going. Forge declares a `model` option for its spec reviewer:
 >
 > ```bash
-> claude --settings '{"pluginConfigs": {"foundry@guild": {"options": {"model": "fable"}}, "forge@guild": {"options": {"model": "fable"}}}}'
+> claude --settings '{"pluginConfigs": {"forge@guild": {"options": {"model": "fable"}}}}'
 > ```
 >
-> or persistently via the same `pluginConfigs` block in `~/.claude/settings.json`. Which agents each option reaches is in the plugin READMEs under **Model selection**.
+> or persistently via the same `pluginConfigs` block in `~/.claude/settings.json`. Foundry has an option of the same name under `foundry@guild`. Which agents each one reaches is in the plugin READMEs under **Model selection**.
 
 <details>
-<summary><b>Install the other nine</b></summary>
+<summary><b>Install the other ten</b></summary>
 
 ```bash
-for p in crucible holmes ux-review damu crew tidy e2e weave webster; do
+for p in foundry crucible holmes ux-review damu crew tidy e2e weave webster; do
   claude plugin install "$p@guild"
 done
 ```
+
+`foundry` bundles its own MCP server since 4.7.0 — installing the plugin is all the wiring there is. If you ever registered the old standalone entry, remove it (`claude mcp remove foundry`): it starts a second server that silently defeats the `model` option.
 
 `e2e`, `ux-review`, and `damu:remediate` drive a real browser and want the Playwright MCP server.
 
@@ -181,19 +199,37 @@ done
 ```mermaid
 flowchart LR
     idea([💡 Your idea]) --> F
-    F["📐 forge<br/>survey · research<br/>interview · spec<br/>adversarial review"] --> S[("spec.md")]
-    S --> Y
-    Y["🏭 foundry<br/>decompose · validate<br/>cast · inspect<br/>grind · assay"] --> D([🚀 Shipped])
-    Y -.->|defects| Y
+    F["📐 forge<br/>survey · research<br/>interview · spec<br/>cold read · review · seal"] --> S[("spec.md<br/>+ build command")]
+    S ==> T
+    T["🧱 trowel<br/>preflight · plan<br/>build · verify<br/>fix · report"] --> R[("report.md")]
+    R --> D([🚀 Shipped])
+    R -.->|"open decisions<br/>/forge:amend"| F
+    S -.->|"when you need<br/>its extra checks"| Y
+    Y["🏭 foundry<br/>decompose · validate<br/>cast · inspect<br/>grind · assay"] --> D
 
     style idea fill:#43A047,stroke:#1B5E20,color:#fff
     style F fill:#1E88E5,stroke:#0D47A1,color:#fff
     style S fill:#37474F,stroke:#263238,color:#fff
-    style Y fill:#F57C00,stroke:#E65100,color:#fff
+    style T fill:#F57C00,stroke:#E65100,color:#fff
+    style R fill:#37474F,stroke:#263238,color:#fff
+    style Y fill:#8D6E63,stroke:#4E342E,color:#fff
     style D fill:#8E44AD,stroke:#4A148C,color:#fff
 ```
 
-**Forge does not build. Foundry does not interview.** They talk through one artifact — the spec — and every mechanism in the repo exists to keep it intact across that handoff.
+**Forge does not build. The builders do not interview.** They talk through one artifact, the spec. Forge seals it with a hash when it validates, and trowel refuses to build a sealed spec that was edited afterwards. When a build leaves something open, `/forge:amend` reads the report, asks you the decisions, updates and re-seals the spec, and prints the command for the follow-up build.
+
+### 🧭 Which builder
+
+| | 🧱 trowel (preferred) | 🏭 foundry |
+|---|---|---|
+| Start | `/trowel:build <spec.md>` | `/foundry:start "<scope>" --spec <spec.md>` |
+| Machinery | One Workflow script, small Python helpers, 3 agents, no server | MCP server, 15 agents, up to 8 inspect streams |
+| Agent calls | 6 for a one-builder run with nothing to fix; 20–30 when the spec is split into slices | Many more: a team per wave, then streams every cycle |
+| Stops when | The fix rounds are used (`--max-rounds`, default 2); what remains goes to the report for your call | Defects reach zero, or `--max-cycles` |
+| Reads | Any Markdown spec, forge's or hand-written | A forge spec |
+| Use it for | **Everything, by default** | A browser audit of the running app (`--url`), a MIGRATION spec's coverage diff, a brownfield flow delta, `--temper`, `--nyquist` |
+
+Both read the same spec, so starting with trowel costs nothing if you later want foundry's extra checks on the result.
 
 ---
 
@@ -201,11 +237,13 @@ flowchart LR
 
 <table>
 <tr><th align="left" width="50%">Most AI coding tools</th><th align="left" width="50%">Guild</th></tr>
-<tr><td>Ask and build in one breath</td><td>Interview → spec → autonomous build</td></tr>
+<tr><td>Ask and build in one breath</td><td>Interview → sealed spec → build → report → amend</td></tr>
 <tr><td>Planner rewrites the prompt for the executor</td><td><b>Plans are prompts</b> — authored once, verbatim everywhere</td></tr>
 <tr><td>Drift prevention is prose discipline</td><td>Drift prevention is <b>mechanical</b> — byte-identical propagation, verified at a gate</td></tr>
-<tr><td>"Looks done" = tests pass</td><td>11 validation dimensions + 8 inspect streams + fresh-eyes assay</td></tr>
-<tr><td>User approves every phase</td><td>Autonomous from <code>/foundry:start</code> to done</td></tr>
+<tr><td>"Looks done" = tests pass</td><td>A verdict per requirement with <code>file:line</code> evidence, from a checker that reads the spec before the code</td></tr>
+<tr><td>A fix is whatever makes the test green</td><td>A fix needs a test that fails before it and passes after; code re-runs it on the pre-fix commit</td></tr>
+<tr><td>The agent decides when it is done</td><td>Code decides: build, lint, the full suite and the real end-to-end check, every round</td></tr>
+<tr><td>User approves every phase</td><td>Unattended from <code>/trowel:build</code> to the report; only real decisions come back to you</td></tr>
 <tr><td>Claims a file says X</td><td>Hook <b>blocks the response</b> if Claude never Read it</td></tr>
 <tr><td>Subagent summary counts as "verified"</td><td>Only direct Read/Grep this turn counts</td></tr>
 <tr><td>A UI review reads the source</td><td>ux-review drives the running app; damu measures rendered CSS</td></tr>
@@ -221,29 +259,65 @@ flowchart LR
 
 <br/>
 
-4 parallel Explore agents survey your codebase before a single question is asked. Then targeted ecosystem research, then an `AskUserQuestion`-driven interview that captures facts you state in passing (*"we're on Postgres 14"*) as tagged `A-AUTO-NNN` entries.
+There is no mode to pick. Forge takes a first look at your request and the code it touches, prints a run plan, and decides each step: the survey is scoped to the directories involved, online research runs only when a dependency is in play, and the interview asks one by one only the decisions the code cannot settle. Facts you state in passing (*"we're on Postgres 14"*) are captured as tagged `A-AUTO-NNN` entries.
 
-Output is a spec with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables — every row citing `[from A-NNN]` — that propagate byte-identical into every Foundry casting.
+Output is a spec with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables, every row citing `[from A-NNN]`, plus a `## Manual Steps` section for what no build can do (a DNS change, a secret to create).
 
 | Phase | Does |
 |---|---|
-| `R-pre` | Classify brownfield / greenfield / cosmetic |
-| `R0` | 4 Explore agents map architecture, data, surface, infra |
-| `R1` → `R1.5` | Synthesize `reality.md`, then ecosystem research |
-| `R2` | Interview + implicit-fact extraction (brownfield adds node-by-node flow confirmation) |
-| `R3` → `R3.5` | Write spec, then an adversarial reviewer hunts ambiguity |
-| `R4` | `validate-spec.py` — citations, coverage, verbatim fidelity |
+| `R-pre` | Run plan: classify the request, decide which steps run |
+| `R0` | Explore agents map architecture, data, surface, infra |
+| `R1` → `R1.5` | Synthesize `reality.md`, then research when a dependency calls for it |
+| `R2` | Interview + implicit-fact extraction (`--brownfield` adds node-by-node flow confirmation) |
+| `R3` | Write the spec |
+| `R3.4` | Size the spec against one builder's budget; a **cold reader** who saw no interview lists what a builder would have to guess |
+| `R3.5` | An adversarial reviewer hunts ambiguity |
+| `R4` | `validate-spec.py` checks citations, coverage and verbatim fidelity, then **seals** the spec with a hash |
+| Handoff | Prints the `/trowel:build` and `/foundry:start` commands for this spec, with flags chosen from its size and from earlier runs in the repository |
 
 **Verbatim-fidelity gate:** Locked requirements must quote you word-for-word with a transcript citation, or the spec refuses to finalize.
+
+**`/forge:amend` closes the loop.** After a build it reads the report, sorts what is open (unfinished work, a disputed requirement, something only a person can do, a failing check), asks you the decisions, updates and re-seals the spec, and prints a `/trowel:build … --after RUN` command that builds on top of the earlier run.
 
 → [Full docs](plugins/forge)
 
 </details>
 
 <details>
-<summary><b>🏭 foundry — the build engine</b></summary>
+<summary><b>🧱 trowel — the preferred builder</b></summary>
 
 <br/>
+
+trowel builds a spec with as few agents as the job allows. Code does everything code can do: it checks the environment, measures the spec, validates the plan, runs the project's own checks and writes the report. Agents only write code and judge it against the spec.
+
+| Step | Does | Done by |
+|---|---|---|
+| Preflight | Seal check, clean tree, the project's build / lint / test commands, the spec's end-to-end check and proof it can start, a lockfile install where `node_modules` is missing or stale | code |
+| Plan | One builder if the spec fits its budget; otherwise a planner splits it into slices by ten written rules, checked in code | code; planner only when needed |
+| Build | One builder per slice, test-first, from the spec text verbatim, reusing what the codebase already has | builder |
+| Verify | Each slice is spec-checked as it lands (spec before code, assumes the code is broken); code runs build, lint, the full suite and the end-to-end check against the base commit | spec-checker + code |
+| Fix | One fixer per slice gets every failure and gap in one batch; a behavioural fix needs a fail-before / pass-after test | fixer, then code |
+| Report | A verdict per requirement with evidence, a "needs your call" list, the spec's manual steps, and a **Next** line naming the command to run | code |
+
+**It stops instead of looping.** Fix rounds are capped (`--max-rounds`, default 2). A gap a fixer reports as blocked or disputed gets one more look, then is parked for you; no further round is spent on it. The report says what to run next, usually `/forge:amend`.
+
+**It recovers.** When agents stop answering (a usage limit, an outage) the run pauses after three tries each, and "continue" in the same session resumes that same workflow run without repeating finished calls. `--resume RUN` continues from any other session. `--after RUN` starts a follow-up build on top of a finished run's code.
+
+**Models are yours to set.** `--model` and one flag per role at launch; `/trowel:model` changes them mid-run for every agent not yet started.
+
+**It stays in its lane.** trowel works on a new `trowel/<run>` branch, commits there, never pushes, and never moves another branch or tag.
+
+→ [Full docs](plugins/trowel)
+
+</details>
+
+<details>
+<summary><b>🏭 foundry — the heavyweight build engine</b></summary>
+
+<br/>
+
+> [!NOTE]
+> [trowel](plugins/trowel) is the preferred builder for most specs. Foundry is the one to use for a browser audit of the running app, a MIGRATION spec's coverage diff, a brownfield flow delta, `--temper` or `--nyquist`.
 
 Decompose authors every teammate prompt **once**, freezes it, and validates it against the spec. The lead is a router, not an interpreter — it never re-drafts or paraphrases.
 
@@ -353,8 +427,9 @@ flowchart LR
 
 | Plugin | State |
 |---|---|
+| trowel | `trowel-archive/{run}/` — state, the spec as built and its index, the plan and slice briefs, every round's checks, each fixer's report, `report.md` and `report.json`. Code lands on the `trowel/{run}` branch |
 | foundry | `foundry-archive/{run}/` — every prompt, acceptance check, handoff, the defect ledger, the observations ledger, per-agent progress ledgers, and per-cycle stream roll-ups. Full audit trail; `migrate-archive.py` upgrades older archives in place. |
-| forge | `docs/specs/{slug}/spec.md` + `flow-delta.json` on brownfield runs |
+| forge | `forge-specs/{slug}/` — `spec.md`, `transcript.md`, the survey, `cold-read.json`, `spec-size.json`, and `flow-delta.json` on brownfield runs |
 | adhoc / tldr | dotfiles in `~/.claude/` — survive `/clear` and compaction. adhoc logs every gate decision to `.adhoc-citations-log.jsonl` |
 | crew | `.crew/runs/` for resume |
 | tidy / damu | atomic commits — any applied change is one revert away |
@@ -365,6 +440,47 @@ flowchart LR
 <summary><b>🆕 What's new</b></summary>
 
 <br/>
+
+### trowel 0.4.0 — each role's model, at launch and during a run
+
+| Adds | Where |
+|---|---|
+| **`--model` and one flag per role** (`--builder-model`, `--fixer-model`, `--checker-model`, `--planner-model`); they work on `--resume` too | `/trowel:build` |
+| **`/trowel:model`** shows a run's models, or changes them for every agent the run has not started yet | `/trowel:model` |
+| The report lists the models the run ended on and how many times they changed | `report.md` |
+
+### trowel 0.3.x — follow-up builds, recovery, and a run that knows when to stop
+
+| Adds | Where |
+|---|---|
+| **`--after RUN`** — a new build on top of a finished run's code, measured from that run's base commit, so what it left failing still counts | `/trowel:build` |
+| **Pause and continue in place** — when agents stop answering, each is tried three times, then the run pauses; "continue" in the same session resumes the same workflow run | `workflows/build.js` |
+| **Parking** — a gap a fixer cannot or will not fix gets one more look, then goes to "needs your call" and costs no further round | `verify` · `report` |
+| **A `Next` line** in the report and the closing message, naming the command to run | `report` |
+| **The end-to-end check runs where it is defined** — a command with arguments is matched to its script and run from that package's directory | `detect.py` |
+| **Stale installs fixed in preflight** — `node_modules` missing or behind the lockfile gets a lockfile install before the base build | `preflight` |
+| **Forge seals** are checked by hash; a `## Manual Steps` section is carried into the report, not built or judged | `seal.py` · `spec_index.py` |
+| **A size measure that counts what the spec names**, not every file under a directory it mentions | `gates.py` |
+
+### forge 4.10 – 4.13 — a spec that arrives ready to build, and a way back after the build
+
+| Adds | Where |
+|---|---|
+| **Build handoff** — the run ends with paste-ready `/trowel:build` and `/foundry:start` commands, flags chosen from the spec's size and from earlier runs here, each with its reason | `build-handoff.py` |
+| **`/forge:amend`** — turns a build report into decisions, a spec update and the next build command | `commands/amend.md` · `amend-brief.py` |
+| **The seal** — `validate-spec.py --seal` stamps the validated spec with a hash; an edit afterwards breaks it and trowel refuses the build | `validate-spec.py` |
+| **`## Manual Steps`** — work no build can do has its own section, and the cold reader flags a requirement that belongs there | spec template · `build-reader` |
+| **Each rule stated once, loaded when needed** — the command's instructions are half the size, and each later phase's rules are read from a file when the run reaches it | `plan.md` · `setup-forge.sh` |
+| **Verification commands carry their directory** (`cd platform && npm run test:ui`) | spec template |
+
+### forge 4.5 – 4.9 — no mode to pick, fewer questions, a cold read
+
+| Adds | Where |
+|---|---|
+| **A run plan instead of modes** — each step is decided from the request and the code it touches; `--brownfield` is opt-in | `R-pre` |
+| **Fewer interview questions** — only decisions the code cannot settle are asked one by one; the rest come as blocks of defaults | `R2` |
+| **Cold read and size check** before the spec is reviewed | `R3.4` |
+| **A build order only when someone asked for one** | `R3` |
 
 ### foundry 4.11.3 — Ansible templates can be cited, and a GRIND's touched files no longer lock every door
 
@@ -487,6 +603,6 @@ Together they take the F0.9 gate from 9 dimensions to 11.
 
 <img src=".github/assets/wave.svg" width="100%" alt=""/>
 
-<i>Forge plans. Foundry builds. adhoc keeps Claude honest. tldr says it in one line.<br/><b>You ship.</b></i>
+<i>Forge plans. Trowel builds. adhoc keeps Claude honest. tldr says it in one line.<br/><b>You ship.</b></i>
 
 </div>
