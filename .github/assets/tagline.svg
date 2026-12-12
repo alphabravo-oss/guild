@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="52" viewBox="0 0 760 52" role="img" aria-label="Forge plans. Foundry builds. adhoc keeps Claude honest. tldr says it in one line. You ship.">
-  <title>Forge plans. Foundry builds. adhoc keeps Claude honest. tldr says it in one line. You ship.</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="52" viewBox="0 0 760 52" role="img" aria-label="Forge plans. Trowel builds. adhoc keeps Claude honest. tldr says it in one line. You ship.">
+  <title>Forge plans. Trowel builds. adhoc keeps Claude honest. tldr says it in one line. You ship.</title>
   <style>
     text {
       font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
@@ -33,7 +33,7 @@
     }
   </style>
   <text x="380" y="35" text-anchor="middle">Forge plans.<tspan class="cursor" dx="4">▌</tspan></text>
-  <text x="380" y="35" text-anchor="middle">Foundry builds.<tspan class="cursor" dx="4">▌</tspan></text>
+  <text x="380" y="35" text-anchor="middle">Trowel builds.<tspan class="cursor" dx="4">▌</tspan></text>
   <text x="380" y="35" text-anchor="middle">adhoc keeps Claude honest.<tspan class="cursor" dx="4">▌</tspan></text>
   <text x="380" y="35" text-anchor="middle">tldr says it in one line.<tspan class="cursor" dx="4">▌</tspan></text>
   <text x="380" y="35" text-anchor="middle">You ship.<tspan class="cursor" dx="4">▌</tspan></text>

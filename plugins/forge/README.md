@@ -1,6 +1,6 @@
 <p align="center">
   <b>forge</b> — the codebase-aware specification engine for Claude Code.<br/>
-  <i>Forge plans. Foundry builds.</i>
+  <i>Forge plans. Trowel builds.</i>
 </p>
 
 <p align="center">
@@ -18,7 +18,7 @@
 
 ## What it is
 
-Forge is a Claude Code plugin that runs a structured **specification interview** against your existing codebase and produces a `spec.md` (and `flow-delta.json` on brownfield runs) that Foundry can execute autonomously. It does not write code. It does not propose features. Its single job is to capture what you actually want, ground it in what already exists, and lock it into a citation-backed artifact that survives the trip to the build engine.
+Forge is a Claude Code plugin that runs a structured **specification interview** against your existing codebase and produces a sealed `spec.md` (and `flow-delta.json` on brownfield runs) that a builder can execute unattended: [trowel](../trowel), the preferred builder, or [foundry](../foundry). It does not write code. It does not propose features. Its single job is to capture what you actually want, ground it in what already exists, and lock it into a citation-backed artifact that survives the trip to the build engine.
 
 The artifact is the deliverable. Every mechanism in Forge exists to keep that artifact intact.
 
@@ -37,8 +37,10 @@ flowchart TB
     R3[R3 SPEC + typed tables] --> R34
     R34[R3.4 COLD READ — size + build reader] --> R35
     R35[R3.5 PROBE — adversarial review] --> R4
-    R4[R4 VALIDATE — validate-spec.py] --> spec[(spec.md + flow-delta.json)]
-    spec --> foundry([→ Foundry])
+    R4[R4 VALIDATE + SEAL — validate-spec.py] --> spec[(spec.md + build command)]
+    spec ==> trowel([→ trowel, preferred])
+    spec -.-> foundry([→ foundry])
+    trowel -.->|report: /forge:amend| R2
 ```
 
 Forge has no modes to pick. Before the survey it takes a first look at your request and the code it touches, and decides each step: the survey is scoped to the directories the request touches; the request is traced through the code when it names code that exists, so the interview asks about every place where the request assumes something the code does not do; online research runs only when the request adds or leans on a dependency; and the interview is as long as the open decisions need. Forge prints this run plan and goes on, asking first only when the target is unclear, the plan is expensive, or the work is already divided into units. `--brownfield` is opt-in, meant for a single-flow feature built with Foundry: it adds a `flow-mapper` agent before R2 so the interviewer walks you through hop-by-hop confirmation against an LSP-anchored graph. `--standard`, `--greenfield` and `--cosmetic` remain as shortcuts that fix some steps on or off.
@@ -57,7 +59,8 @@ Forge has no modes to pick. Before the survey it takes a first look at your requ
 | **R3 SPEC** | Writes `spec.md` with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables (**TYPE-01**); brownfield runs additionally write `flow-delta.json` | `spec.md`, optional `flow-delta.json` |
 | **R3.4 COLD READ** | Sizes the spec against one builder's budget, then a reader that saw neither the interview nor the survey reads the draft spec and the code it names and lists what a builder would have to guess, what cannot be checked, what conflicts, where spec and code disagree, and what forces one sequential build. You answer the findings before the spec is reviewed | `spec-size.json`, `cold-read.json` |
 | **R3.5 PROBE** | Adversarial reviewer (**PROBE-01**) reads the draft spec as a Foundry teammate would; flags ambiguities, missing citations, contradictory `[from A-NNN]` chains | `PROBE-NNN` findings appended to spec, resolved before SPEC FORGED |
-| **R4 VALIDATE** | `validate-spec.py` mechanically checks file references, citations, coverage, verbatim Locked-fidelity, and `spec_format_version` frontmatter (**TYPE-02**) | non-zero exit on any failure |
+| **R4 VALIDATE** | `validate-spec.py` mechanically checks file references, citations, coverage, verbatim Locked-fidelity, and `spec_format_version` frontmatter (**TYPE-02**), then `--seal` stamps the spec with a hash of its content | non-zero exit on any failure; `sealed_by:` in the frontmatter |
+| **Build handoff** | `build-handoff.py` reads the spec's size and the earlier trowel and foundry runs in the repository and prints a complete command for each builder, trowel first, with the reason for every flag | paste-ready `/trowel:build` and `/foundry:start` commands |
 
 ---
 
@@ -69,6 +72,9 @@ forge-specs/
     ├── spec.md            # The locked spec
     ├── transcript.md      # Every answer, tagged A-NNN
     ├── state.md           # Mode + spec_type + cohort metadata
+    ├── spec-size.json     # R3.4 — the spec against one builder's budget
+    ├── cold-read.json     # R3.4 — the cold reader's findings
+    ├── phases/            # The later phases' rules, read when the run reaches each
     ├── flow-delta.json    # brownfield runs only — packet-derived hops
     └── survey/
         ├── reality.md
@@ -84,6 +90,8 @@ The `spec.md` carries:
 - **Three typed tables** (TYPE-01) — `## Global Invariants`, `## State Transitions`, `## Contracts`. Every row carries a `[from A-NNN]` citation. Foundry F0.5 propagates each table byte-identical into every casting prompt; PROBE / TEST / INTENT verifications all key off these tables.
 - **Tagged requirements** — `A-NNN` (transcript), `US-NNN` (user story), `FR-NNN` (functional req), `NFR-NNN` (non-functional), `AC-NNN` (acceptance), `GI-NNN` (global invariant), `ST-NNN` (state transition), `CT-NNN` (contract).
 - **Requirement classification** — every item tagged `Locked` (implement exactly, verbatim transcript citation required), `Flexible` (teammate discretion), or `Informational` (context only).
+- **`## Manual Steps`** — work no build can do (`MS-NNN`: a DNS change, a secret to create). Trowel carries the section into its report and neither builds nor judges it.
+- **The seal** — `sealed_by: forge validate-spec.py sha256:…`, written at R4. Any edit after it breaks the seal and trowel refuses the build; `/forge:amend` re-seals.
 - **Verbatim transcript appendix** — the source of truth Locked items must quote.
 
 ---
@@ -97,6 +105,20 @@ The `spec.md` carries:
 | `/forge:amend [RUN]` | After a trowel build: decide what its report left open, update the spec, get the command for the next build |
 | `/forge:cleanup` | Remove all interview state files for a run |
 | `/forge:help` | Show plugin help |
+
+---
+
+## After the spec
+
+**Build it.** The run ends with a `## Build this spec` block: one complete command per builder, to paste into a new session.
+
+```
+/trowel:build forge-specs/workloads-page/spec.md
+```
+
+[trowel](../trowel) is the preferred builder and comes first. The foundry command follows it for the cases that need foundry: a browser audit (`--url`), a MIGRATION spec, a flow delta, `--temper` or `--nyquist`. Flags are chosen from what is on disk, for example a higher `--max-agents` when the spec is over one builder's budget, sized from earlier split builds in the repository.
+
+**Amend it.** A build can leave things open: a requirement not met, a gap a fixer disputed, a step only a person can take. `/forge:amend [RUN]` reads that trowel run's report, sorts what is open, asks you the decisions, records them in the transcript, updates and re-seals the spec, and prints the follow-up command (`/trowel:build … --after RUN`), which builds on top of the earlier run's code. Trowel's report names this command on its **Next** line when it applies.
 
 ---
 
@@ -174,19 +196,36 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 | Script | What it does |
 |---|---|
 | `scripts/setup-forge.sh` | One-shot setup hook for the slash commands |
-| `scripts/validate-spec.py` | Deterministic R4 gate; verifies citations, coverage, verbatim Locked-fidelity, frontmatter version. Exits non-zero on any failure |
+| `scripts/validate-spec.py` | Deterministic R4 gate; verifies citations, coverage, verbatim Locked-fidelity, frontmatter version. Exits non-zero on any failure. `--seal` stamps a passing spec |
+| `scripts/validate_spec_review.py` | Checks the R3.5 reviewer's `spec-review.json` |
+| `scripts/spec-size.py` | R3.4: measures the spec against one builder's budget |
+| `scripts/build-handoff.py` | The build commands printed at the end of a run and after an amend |
+| `scripts/amend-brief.py` | Reads a trowel run's report into the brief `/forge:amend` works from |
 
 ---
 
 ## Tests
 
 ```bash
-cd plugins/forge && uvx pytest
+cd plugins/forge && uv run --with pytest --with pyyaml pytest -q
 ```
 
-Current baseline: **54 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
+Current baseline: **86 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
 
 ---
+
+## What's new
+
+| Version | Adds |
+|---|---|
+| 4.13.0 | The seal (`validate-spec.py --seal`); `## Manual Steps`; each later phase's rules read from a file when the run reaches it |
+| 4.12.0 | `/forge:amend` |
+| 4.11.0 | Verification commands are written with their directory |
+| 4.10.0 | Each rule stated once (the command's instructions halved); the build handoff |
+| 4.9.0 | A build order only when someone asked for one |
+| 4.8.0 | R3.4 cold read and size check |
+| 4.7.0 | Fewer interview questions; a requirement quotes the decision, not an option label |
+| 4.6.0 | A run plan per run; no mode to pick |
 
 ## What's new since v4.2.0
 
@@ -205,6 +244,6 @@ Each is verified by the synthetic-fixture suite. Empirical proof from a live cro
 
 The split is load-bearing. An interviewer that also writes code is biased toward asking questions whose answers it knows how to implement. An interviewer that hands the spec to a different process across a frozen boundary asks questions about *the user's actual problem*. Forge is engineered to be a worse builder than it is an interviewer — by construction, it cannot do the build, so it doesn't try.
 
-What Forge writes is what Foundry reads, byte for byte. Every `[from A-NNN]` citation, every `Locked:` quote, every typed-table row survives the trip.
+What Forge writes is what the builder reads, byte for byte. Every `[from A-NNN]` citation, every `Locked:` quote, every typed-table row survives the trip, and the seal proves it.
 
-Forge plans. Foundry builds.
+Forge plans. Trowel builds.
