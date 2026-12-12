@@ -2,7 +2,7 @@
 
 # Forge Setup Script
 # Creates state file and initializes the research + interview session
-# Forge researches. Forge interviews. Foundry builds.
+# Forge researches. Forge interviews. Trowel builds.
 
 set -euo pipefail
 
@@ -22,7 +22,7 @@ while [[ $# -gt 0 ]]; do
       cat << 'HELP_EOF'
 Forge - Codebase-Aware Specification Engine
 
-Forge researches. Forge interviews. Foundry builds.
+Forge researches. Forge interviews. Trowel builds.
 
 USAGE:
   /forge:plan <FEATURE_NAME> [OPTIONS]
@@ -79,9 +79,11 @@ OUTPUT:
 
 WORKFLOW:
   1. Forge researches + interviews: /forge:plan "my feature"
-  2. Foundry builds + verifies:     /foundry --spec forge-specs/my-feature/spec.md
+  2. Trowel builds + verifies:      /trowel:build forge-specs/my-feature/spec.md
+     (or foundry, for its extra checks: /foundry:start "my feature" --spec forge-specs/my-feature/spec.md)
+  3. Forge settles what is left:    /forge:amend
 
-  Forge plans. Foundry builds. Ship with confidence.
+  Forge plans. Trowel builds. Ship with confidence.
 HELP_EOF
       exit 0
       ;;
@@ -1677,10 +1679,10 @@ Per domain, min 5 each. User-perspective, verifiable.
 ## Next Steps
 
 \`\`\`
-/foundry --spec $SPEC_PATH
+/trowel:build $SPEC_PATH
 \`\`\`
 
-Forge plans. Foundry builds.
+Forge plans. Trowel builds.
 
 ## Open Questions
 [To be filled during interview]

@@ -20,7 +20,7 @@
 >
 > **And mechanically catches what nudges miss.** A Stop hook scans every response for file:line citations and blocks any response that cites a file Claude did not Read in the same turn — catching the subagent-summary-laundered claims that preamble rules miss.
 
-Forge plans. Foundry builds. **adhoc thinks before it answers.**
+Forge plans. Trowel builds. **adhoc thinks before it answers.**
 
 ---
 
