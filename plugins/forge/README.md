@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/forge-4.13.1-1E88E5?style=flat-square" alt="forge 4.13.1"/>
+  <img src="https://img.shields.io/badge/forge-4.14.0-1E88E5?style=flat-square" alt="forge 4.14.0"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -210,7 +210,7 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 cd plugins/forge && uv run --with pytest --with pyyaml pytest -q
 ```
 
-Current baseline: **86 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
+Current baseline: **92 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
 
 ---
 
@@ -218,6 +218,7 @@ Current baseline: **86 passed + 1 skipped** (synthetic-fixture suite). The skipp
 
 | Version | Adds |
 |---|---|
+| 4.14.0 | A default is checked against every earlier answer before it is offered; a changed answer is recorded with a `**Replaces:**` line and the validator refuses a spec that still carries the replaced words |
 | 4.13.0 | The seal (`validate-spec.py --seal`); `## Manual Steps`; each later phase's rules read from a file when the run reaches it |
 | 4.12.0 | `/forge:amend` |
 | 4.11.0 | Verification commands are written with their directory |
