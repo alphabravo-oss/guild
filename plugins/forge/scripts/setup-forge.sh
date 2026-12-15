@@ -690,13 +690,23 @@ The number of questions is not a measure of quality. In 11 recorded interviews f
 
 **Put defaults to the user as a block**, not one at a time. One AskUserQuestion whose question text lists the defaults, numbered, one sentence each, at most 8 to a block, with the options `Accept all` and `Change some` (the user names the numbers; you then ask about those individually). Present a block when a topic's individual questions are done, and one last block before finalizing. A decision does not skip the user because you are confident: an accepted default is what gives its requirement a transcript answer to cite.
 
+**A default never changes an earlier answer.** Before you present a block, reread every answer already in \`transcript.md\`, the accepted defaults included, and read each new default against them and against the other defaults in the block. A default that reverses, narrows, widens or adds an exception to something already answered is not a default. Take it out of the block and ask it as an individual question that quotes the earlier words, names their A-NNN, and offers both ways: the earlier answer holds, or the new one replaces it. The user accepts a block on trust without rereading the earlier ones, so a conflict inside accepted defaults is yours to find, not theirs.
+
+**Record every replacement.** When any answer changes an earlier one, add one line per changed sentence directly under the new answer in \`transcript.md\`:
+
+\`\`\`
+**Replaces:** A-009 — "the exact earlier words, a whole sentence or clause of at least four words"
+\`\`\`
+
+The quoted words must be in A-009 or in what A-009 accepted. From then on they are not a decision: no requirement quotes them, and the validator fails a spec whose body still contains them.
+
 A decision the code settles completely is neither pile: it is a fact, it goes in Technical Design with a survey citation, and you do not ask about it.
 
-Follow up when an answer is vague, and circle back when a later answer changes an earlier one. Depth comes from the individual questions being the hard ones.
+Follow up when an answer is vague. When a later answer changes an earlier one, say so to the user in the question and record it with a \`**Replaces:**\` line. Depth comes from the individual questions being the hard ones.
 
 #### 5. FINISH WHEN THE DECISIONS ARE MADE; THE USER SAYS WHEN TO FINALIZE
 
-Keep going while there are decisions in either pile. When both are empty, say so and ask once, via AskUserQuestion, whether to finalize, with options to finalize, to go deeper on a topic the user names, or to add something. Do not invent further questions to lengthen the interview, and never finalize without the user's word ("done", "finalize", "finished", or that option).
+Keep going while there are decisions in either pile. When both are empty, check the answers against each other before you ask to finalize: reread the whole transcript in one pass and list every pair of answers that cannot both hold, and every answer a later one changed with no \`**Replaces:**\` line. Ask the user about each pair individually (which holds), record the replacement, and repeat until the list is empty. This is the check the spec reviewer makes after the spec is written; a conflict found here costs one question, and one found there costs a rewrite. Then say so and ask once, via AskUserQuestion, whether to finalize, with options to finalize, to go deeper on a topic the user names, or to add something. Do not invent further questions to lengthen the interview, and never finalize without the user's word ("done", "finalize", "finished", or that option).
 
 #### 6. MAINTAIN RUNNING DRAFT
 After every 2-3 questions, update the draft spec file with accumulated information using the Write tool. This ensures nothing is lost if the session is interrupted.
@@ -1312,6 +1322,8 @@ These rules are non-negotiable. If any of them fails, the spec cannot be finaliz
 
 11. **Every Locked FR, NFR, AC, and GI MUST contain a double-quoted string that is a byte-identical substring of some A-NNN answer in `transcript.md`, or of what that answer accepted.** When the answer picked an option, the quote may come from that option's line in the Q-NNN block of the same number; when it accepted a block of defaults, from the default's sentence in that Q-NNN. Text of an option the user did not pick is never quotable. **The quote must state the decision by itself.** A quote that is only an option label ("As the card says", "Accept all", "Yes, approve it") is not a requirement: a builder reading it cannot tell what to build, and the validator rejects it as `LOCKED_QUOTE_IS_LABEL`. Quote the option's description. Not a paraphrase, not a close approximation, not "in other words" — the user's literal words inside quotes. If you cannot find a quotable answer for a requirement you believe is Locked, either (a) re-classify it as Flexible, or (b) ask the user the missing question before finalizing. Never invent the quote.
 
+    **Words a later answer replaced are not requirements.** Where the transcript has a \`**Replaces:** A-NNN — "..."\` line, write the requirement from the later answer and cite the later answer; do not quote the replaced words, do not restate them, and do not add a note that they were replaced.
+
 12. **Every item in the spec MUST carry a citation marker** using the syntax above. This applies to:
     - Problem Statement sentences
     - Scope bullets (In Scope, Out of Scope)
@@ -1387,6 +1399,13 @@ SEQUENCE steps 4 and 4.2) and before the R4 gate (step 5). Only for
    AskUserQuestion (answers are appended to `transcript.md` as new A-NNN
    entries under the usual rules), regenerate the spec from the whole
    transcript, and run R3.5 again. Repeat until the verdict is "pass".
+
+   Each answer that settles a flag gets a \`**Replaces:**\` line for the words
+   it retires (R2 rule 4), and the regenerated spec no longer contains those
+   words. The reviewer reports at most five flags, so a block means there may
+   be more of the same kind: before you run it again, make R2 rule 5's
+   answer-against-answer check over the whole transcript, the new answers
+   included, and ask about everything it finds in the same round.
 
 `<promise>SPEC FORGED</promise>` is unreachable until R3.5 has passed and
 `validate-spec.py` has exited 0.

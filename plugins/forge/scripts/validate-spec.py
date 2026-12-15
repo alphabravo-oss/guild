@@ -656,6 +656,54 @@ def check_transcript_sanity(
         )
 
 
+REPLACES_RE = re.compile(
+    r'^\*\*Replaces:\*\*\s*(A-(?:AUTO-)?\d+)\b[^"\n]*"([^"\n]+)"', re.MULTILINE
+)
+MIN_REPLACED_WORDS = 4
+
+
+def check_replaced_words(
+    transcript_text: str, body: str, answers: dict[str, Answer], report: Report
+) -> None:
+    """A `**Replaces:** A-NNN — "words"` line in the transcript retires those
+    words: a later answer changed them. They must be the earlier answer's own
+    words, and the spec body must not carry them any more. Without this, the
+    spec states both the earlier decision and the one that replaced it.
+    """
+    norm_body = normalize_for_compare(body)
+    for match in REPLACES_RE.finditer(_translate_unicode_chars(transcript_text)):
+        target, words = match.group(1), normalize_for_compare(match.group(2))
+        short = words if len(words) <= 80 else words[:77] + "..."
+        ans = answers.get(target)
+        if ans is None:
+            report.fail(
+                f"REPLACES_UNKNOWN_ANSWER: a transcript line replaces words of "
+                f"{target}, which is not an answer in the transcript."
+            )
+            continue
+        if len(words.split()) < MIN_REPLACED_WORDS:
+            report.fail(
+                f'REPLACES_TOO_SHORT: the line replacing "{short}" of {target} '
+                f"quotes fewer than {MIN_REPLACED_WORDS} words. Quote the whole "
+                f"sentence or clause that no longer holds."
+            )
+            continue
+        if words not in (ans.quotable or ans.normalized_body):
+            report.fail(
+                f'REPLACES_NOT_FOUND: the transcript says "{short}" of {target} '
+                f"was replaced, but {target} does not contain those words. "
+                f"Quote {target} exactly."
+            )
+            continue
+        if words in norm_body:
+            report.fail(
+                f'REPLACED_WORDS_IN_SPEC: the spec body still contains "{short}", '
+                f"which a later answer replaced (transcript `**Replaces:** "
+                f"{target}`). Write that requirement from the later answer and "
+                f"remove the replaced words."
+            )
+
+
 def check_batched_headings(
     transcript_text: str, report: Report
 ) -> None:
@@ -1617,6 +1665,7 @@ def main(argv: list[str]) -> int:
     check_arch_invariants_populated(body, transcript_answers, report)
     check_survey_only_requirements(body, report)
     check_coverage(body, transcript_answers, report)
+    check_replaced_words(transcript_text, body, transcript_answers, report)
     # Phase 3 / TYPE-02: parse spec_format_version BEFORE any other
     # check that depends on it. The parsed tuple threads into
     # check_implicit_facts and check_typed_sections so their warn sites
