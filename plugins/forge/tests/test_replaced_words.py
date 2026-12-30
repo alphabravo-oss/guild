@@ -51,4 +51,13 @@ def test_the_interview_checks_defaults_against_earlier_answers(run_setup_forge):
     prompt_text = run_setup_forge("defaults-demo").prompt_text
     assert "A default never changes an earlier answer." in prompt_text
     assert "**Replaces:** A-009" in prompt_text
-    assert "every pair of answers that cannot both hold" in prompt_text
+    assert "two lines about the same thing that cannot both hold" in prompt_text
+
+
+def test_the_interview_keeps_a_ledger_and_writes_sentences_that_cannot_collide(run_setup_forge):
+    result = run_setup_forge("ledger-demo")
+    prompt_text = result.prompt_text
+    assert "Keep a ledger of what is settled." in prompt_text
+    assert "One decision per sentence." in prompt_text
+    assert "Look each sentence up in the ledger before you send it." in prompt_text
+    assert "\\`" not in prompt_text.split("#### 4. ASK ONLY")[1].split("#### 6.")[0]
