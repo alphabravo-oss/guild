@@ -1,7 +1,7 @@
 ---
 description: "After a build: decide what it left open, update the spec, and get the command for the next build"
 argument-hint: "[TROWEL_RUN]"
-allowed-tools: ["Bash(python3:*)", "Bash(git:*)", "Bash(find:*)", "Bash(wc:*)", "AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forge:*)", "Bash(python3:*)", "Bash(git:*)", "Bash(find:*)", "Bash(wc:*)", "AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent"]
 disable-model-invocation: "true"
 ---
 
@@ -14,10 +14,10 @@ Argument: `$ARGUMENTS` is a trowel run name, or empty for the latest finished ru
 ## STEP 1: READ THE BUILD
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/amend-brief.py" --root "${CLAUDE_PROJECT_DIR:-$PWD}" --run <RUN, only if one was given>
+"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" amend-brief --run <RUN, only if one was given>
 ```
 
-It writes the brief to `amend-brief.json` beside the spec and prints a one-line summary and that path. Show the user the summary. If it says there is nothing to amend, stop.
+It writes the brief to `amend-brief.json` beside the spec and prints one JSON line: `summary`, the brief's path as `brief`, and the session directory as `dir`. Show the user the summary. Every other `forge <command>` below is `"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root <project root> <command> --dir <dir>`, and prints one JSON line with `ok` in it. If it says there is nothing to amend, stop.
 
 Read the brief in full, then `transcript.md` and the spec body (not the appendix). Open the run's `report.md` only for an item the brief cut short.
 
@@ -42,7 +42,7 @@ Show the user the sorted list before the first question: how many decisions ther
 
 ## STEP 3: ASK, AND RECORD
 
-Ask each question with AskUserQuestion. After each answer, append the question and the answer to `transcript.md` at once, verbatim, continuing its numbering from the brief's `next_question` (`## Q-NNN`, `## A-NNN`, options recorded as `- label — description`, as the existing entries are). Start the first new entry with one line the transcript can carry forever: `> Amendment after trowel run <run> (<met> met, <not met> not met).` Never edit an earlier entry.
+Ask each question with AskUserQuestion. After each answer, record the question and the answer at once with `forge answer` (write `answer.json` in the session directory as interview rule 8 of `/forge:plan` describes; the command continues the transcript's numbering). Give the first one `"preface": "Amendment after trowel run <run> (<met> met, <not met> not met)."`, a line the transcript carries forever. Never edit an earlier entry, and never write `transcript.md` yourself. A session directory from before 4.16 has no `decisions.md`; the command starts one.
 
 ## STEP 4: AMEND THE SPEC
 
@@ -53,17 +53,17 @@ Change only what an answer changed. For each decision:
 - **Manual step:** move it to `## Manual Steps` as the next `MS-NNN`, citing the new answer; add the section (with its template line) if the spec has none.
 - **Requirement stands:** leave it alone. If the dispute showed why a builder misread it, add the one clarifying sentence the user gave, cited.
 
-Then follow the FINALIZATION SEQUENCE of `/forge:plan` (read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`, section "FINALIZATION — CRITICAL", and `phases/spec.md` in the session directory when it exists: it holds the spec's rules and the review and validation phases that sequence refers to) from step 3: replace the appendix with the whole new transcript, run the spec review (step 4.5) and the validator gate (step 5), and update the JSON spec. Skip the cold read (step 4.2) unless an answer added a requirement. The model lines in `plan.md` show an unsubstituted placeholder when read from a file; its own rules treat that as "option unset", so spawn the reviewer with no `model` parameter.
+Then follow the FINALIZATION SEQUENCE of `/forge:plan` (read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`, section "FINALIZATION — CRITICAL", and `phases/spec.md` in the session directory when it exists: it holds the spec's rules and the review and validation phases that sequence refers to) from step 3: replace the appendix with the whole new transcript, run the spec review (step 4.5: `forge review-brief`, the reviewer, `forge review`) and the validator gate (step 5: `forge validate --seal`), and update the JSON spec. Skip the cold read (step 4.2) unless an answer added a requirement. The model lines in `plan.md` show an unsubstituted placeholder when read from a file; its own rules treat that as "option unset", so spawn the reviewer with no `model` parameter.
 
 If no answer changed the spec, skip this step and say so.
 
 ## STEP 5: HAND OVER THE NEXT BUILD
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build-handoff.py" <spec.md> --root "${CLAUDE_PROJECT_DIR:-$PWD}" --continue-from <run> --out {SESSION_DIR}/handoff.md
+forge handoff --continue-from <run>
 ```
 
-The trowel command it prints carries `--after <run>`: the new build measures from the earlier run's starting commit, so what that run left failing is still reported. Show its output unchanged, then, under it, in this order and nothing else:
+The trowel command in its `text` carries `--after <run>`: the new build measures from the earlier run's starting commit, so what that run left failing is still reported. Run `forge report` and show its `summary` in one line. Then show `text` unchanged, then, under it, in this order and nothing else:
 
 1. **Decided:** one line per answer, with the requirement it changed.
 2. **Left for the next build:** the unfinished work from step 2.

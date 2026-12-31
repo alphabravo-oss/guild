@@ -1,9 +1,9 @@
 # Forge brownfield (V3) pipeline
 
-Read by `/forge:plan` only when the run plan switched the flow delta on (`--brownfield`, or the user asked for it). It replaces R0 and R2 of the standard pipeline and adds to R3 and R4. "V2" below means the standard pipeline in the command and the setup script's prompt.
+Read by `/forge:plan` only when the run plan switched the flow delta on (`--brownfield`, or the user asked for it). It replaces R0 and R2 of the standard pipeline and adds to R3 and R4. "V2" below means the standard pipeline in the command and the session prompt.
 
 
-These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as the command and the setup script's prompt document them.
+These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as the command and the session prompt document them.
 
 **Why V3 exists, in one line:** end-state-first specs cause downstream teammates to fabricate plausible-sounding middle plumbing backward from the final feature. V3 replaces the end-state spec with a grounded flow graph plus a node-by-node confirmed delta — the attention anchor is the real system, not the imagined endpoint.
 
@@ -39,7 +39,7 @@ R1.5 RESEARCH runs unchanged. Same targeted stale-knowledge invalidation.
 
 In brownfield mode, R2 is conducted **in the main Claude thread** (this session) — NOT by a spawned subagent. Subagents cannot call `AskUserQuestion`, which makes interactive node-by-node confirmation impossible from a subagent runtime. You (the main thread) have `AskUserQuestion` and will use it.
 
-The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.md` as a reference. Read it once if you need the full procedure. The executable steps are below.
+The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/references/flow-interview.md` as a reference. Read it once if you need the full procedure. The executable steps are below.
 
 **Procedure (main thread executes, not a subagent):**
 
@@ -86,7 +86,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 
       - **`abort`** → stop R2, delete no state, let the user `/forge:resume` later.
 
-   e. Append the Q and A verbatim to `transcript.md` using the A-NNN / Q-NNN convention.
+   e. Record the Q and A verbatim with `forge answer` (interview rule 8), which writes them to `transcript.md` in the A-NNN / Q-NNN convention.
 
    f. Record the confirmed entrypoint to `state.md`:
       ```yaml
@@ -128,7 +128,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
    - `reject` → drop the hop. Later hops that depended on it need re-sketching. Tell the user which downstream hops are affected and re-sketch those branches starting from the nearest surviving upstream.
    - `why?` → answer with the reasoning: what upstream produces, what downstream needs, why this middle node is necessary. Then re-ask.
 
-7. **Transcript discipline.** After each `AskUserQuestion` returns, append the Q + answer verbatim to `{session_dir}/transcript.md` using the existing Forge A-NNN / Q-NNN convention. Never paraphrase; never batch.
+7. **Transcript discipline.** After each `AskUserQuestion` returns, record the Q + answer verbatim with `forge answer` (interview rule 8), which writes `{session_dir}/transcript.md` in the existing Forge A-NNN / Q-NNN convention. Never paraphrase; never batch.
 
 8. **Pattern-description honesty.** When a hop proposal says "Pattern to mirror: <node>", `Read` the sibling node's anchor file region BEFORE proposing, and include the real code excerpt — not a paraphrase of the flow graph's description. If the graph's description disagrees with what you see in code, trust the code, update the proposal, and flag a graph-quality concern in `concerns.md` for later flow-mapper improvement.
 
@@ -144,17 +144,17 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 
 10. **Emit `flow-delta.json`.** Use the `Write` tool to create `{survey_dir}/flow-delta.json`. Include `user_intent_summary`, `packets[]` (with `consumes`, `produces`, `depends_on`, `terminal_slice`), `schema_version: "v3.0"`, `flow_graph_ref: "flow-graph.json"`, `generated_at`, and `entrypoint_node_id` (copied from `state.md` — this records the user-confirmed attachment point for downstream traceability).
 
-**CRITICAL: no subagent for R2.** If you catch yourself about to `Agent(subagent_type="forge:flow-interviewer", ...)` or similar, STOP. That is the failure mode we are specifically avoiding. Subagents have no `AskUserQuestion`. The `flow-interviewer.md` file is a methodology reference; you execute the methodology yourself.
+**CRITICAL: no subagent for R2.** If you catch yourself about to spawn an agent to run the interview, STOP. That is the failure mode we are specifically avoiding. Subagents have no `AskUserQuestion`. The `flow-interviewer.md` file is a methodology reference; you execute the methodology yourself.
 
 **If the user asks to fast-forward (batch-confirm remaining hops):** offer a single `AskUserQuestion` showing all remaining proposed hops as one block, with options `confirm all` / `pick specific hops to review`. Log the override in `concerns.md` so we know they skipped node-by-node.
 
 **If you cannot reach the user** (e.g., non-interactive runtime — `claude --print` with no stdin, CI pipeline, stdin redirected from nowhere): abort R2 with an explicit error rather than making forced decisions. V3 brownfield requires interactivity. The error message should tell the user to re-run in an interactive session OR to run without `--brownfield`.
 
 **V2-specific R2 rules that still apply in brownfield:**
-- VERBATIM TRANSCRIPT: every question and answer goes to `transcript.md`. Format continues A-NNN / Q-NNN.
+- VERBATIM TRANSCRIPT: every question and answer goes to `transcript.md` through `forge answer`. Format continues A-NNN / Q-NNN.
 - ARCHITECTURAL PLACEMENT DETECTION: when the user's answer describes where code lives (not just what it does), tag the A-NNN with `[ARCH_INVARIANT]`. These become `## Global Invariants` entries in the compatibility spec.md emitted in R3. (Flow-delta's grounding makes placement rules LESS critical than in V2 — since every new node has a declared file — but they still help.)
 - spec_type classification: still record as GREENFIELD | MIGRATION | BUG_FIX | REFACTOR in `state.md`. Brownfield-mode is orthogonal to spec_type — a brownfield run can still be a MIGRATION.
-- MIGRATION duties (the setup script's prompt, "IF spec_type IS MIGRATION"): source inventory and destination naming rule still required for MIGRATION spec_type. Flow-delta carries coverage_list on each packet for the same purpose.
+- MIGRATION duties (the session prompt, "IF spec_type IS MIGRATION"): source inventory and destination naming rule still required for MIGRATION spec_type. Flow-delta carries coverage_list on each packet for the same purpose.
 
 **V2-specific R2 rules that DO NOT apply:**
 - Multi-round adaptive interview: the flow-interviewer's node-by-node loop replaces this.
@@ -177,7 +177,7 @@ When the user says "done" / "finalize" in brownfield:
    - `## Appendix: Interview Transcript`: verbatim transcript.md (same as V2).
 3. Write both `spec.md` and `flow-delta.json` to the session output directory.
 4. Write the JSON spec with a new top-level field `flow_delta_path` pointing to `flow-delta.json`. Foundry will use this to detect V3 mode.
-5. Run the deterministic gate: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py <spec.md> <transcript.md>` — if the script reports failures specific to V3 idioms it doesn't understand yet, log them to `concerns.md` and proceed (V3-aware validator is future work).
+5. Run the deterministic gate: `forge validate --seal` — if the script reports failures specific to V3 idioms it doesn't understand yet, log them to `concerns.md` and proceed (V3-aware validator is future work).
 6. Delete `state.md`.
 7. Preserve `transcript.md` and `flow-delta.json` — both are authoritative.
 8. Output `<promise>SPEC FORGED</promise>`.

@@ -1,0 +1,69 @@
+Forge - Codebase-Aware Specification Engine
+
+Forge researches. Forge interviews. Trowel builds.
+
+USAGE:
+  /forge:plan <FEATURE_NAME> [OPTIONS]
+
+ARGUMENTS:
+  FEATURE_NAME    Name of the feature to spec out (required)
+
+OPTIONS:
+  --prompt <text>       Tell forge what you want (e.g., "refine this spec deeper", "add error handling")
+  --context <file>      Initial context file (PRD, requirements, spec to refine, etc.)
+  --output-dir <dir>    Output directory for specs (default: forge-specs)
+  --max-questions <n>   Maximum question rounds (default: unlimited)
+  --no-survey           Skip codebase survey, request trace and research (for empty projects)
+  --first-principles    Challenge assumptions before detailed spec gathering
+  --focus <dirs>        Comma-separated directories to focus survey on (e.g., src/auth,src/api)
+  --standard            Fix the survey and the request trace on
+  --brownfield          Turn the flow delta on (V3): flow graph and hop-by-hop interview, for a single-flow feature built with Foundry
+  --greenfield          Fix the request trace off; the survey reads only for conventions
+  --cosmetic            Fix the request trace and research off, with a short interview
+  -h, --help            Show this help
+
+  Any other option starting with '-' is refused with a non-zero exit rather
+  than being folded into FEATURE_NAME.
+
+DESCRIPTION:
+  Forge runs parallel codebase research, then conducts a grounded interview,
+  then writes a foundry-ready spec. It studies your codebase FIRST, then asks
+  smart questions grounded in what it found.
+
+  Phase R0:   SURVEY      - Agents read the directories the request touches
+  Phase R1:   SYNTHESIZE  - Merge findings into codebase reality document
+  Phase R1.5: RESEARCH    - Online research, when the request leans on a dependency
+  Phase R2:   INTERVIEW   - The decisions only you can make; the rest as defaults
+  Phase R3:   SPEC        - Write the spec (US/FR/NFR/AC/OT IDs), cited to your answers
+  Phase R3.4: COLD READ   - Size the spec; a fresh reader lists what a builder must guess
+  Phase R3.5: REVIEW      - Check the spec against the transcript
+  Phase R4:   VALIDATE    - The gate in code; seals the spec
+
+  The interview continues until you say "done" or "finalize".
+
+EXAMPLES:
+  /forge:plan "user authentication"
+  /forge:plan "payment processing" --context docs/PRD.md
+  /forge:plan "search feature" --focus src/search,src/api
+  /forge:plan airgap-e2e --context docs/specs/airgap.md --prompt "refine this spec deeper"
+  /forge:plan auth-system --context docs/PRD.md --prompt "focus on error handling and edge cases"
+  /forge:plan "new dashboard" --first-principles
+  /forge:plan "greenfield api" --no-survey
+
+OUTPUT:
+  Final spec:      {output-dir}/{feature-slug}/spec.md
+  Structured JSON: {output-dir}/{feature-slug}/spec.json
+  Transcript:      {output-dir}/{feature-slug}/transcript.md
+  Decision ledger: {output-dir}/{feature-slug}/decisions.md
+  Run report:      {output-dir}/{feature-slug}/report.md
+  Survey data:     {output-dir}/{feature-slug}/survey/
+
+  /forge:help explains the whole flow.
+
+WORKFLOW:
+  1. Forge researches + interviews: /forge:plan "my feature"
+  2. Trowel builds + verifies:      /trowel:build forge-specs/my-feature/spec.md
+     (or foundry, for its extra checks: /foundry:start "my feature" --spec forge-specs/my-feature/spec.md)
+  3. Forge settles what is left:    /forge:amend
+
+  Forge plans. Trowel builds. Ship with confidence.

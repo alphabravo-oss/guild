@@ -1,7 +1,7 @@
 """Phase 2 RED stubs for plugins/forge/scripts/validate-spec.py check_typed_sections.
 
 Wave 0 (Plan 02-01) baseline: every test in this file MUST be RED initially.
-The validator changes from Plan 02-03 turn them green. The setup-forge.sh /
+The validator changes from Plan 02-03 turn them green. The session.py /
 plan.md changes from Plan 02-02 (column layout) provide the SPEC TEMPLATE
 this validator inspects.
 

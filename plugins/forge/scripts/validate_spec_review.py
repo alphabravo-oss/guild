@@ -10,7 +10,8 @@ Enforces the spec-review.json contract:
   * Closed flags   — only KNOWN_FLAG_KEYS allowed inside each flag entry
   * Order          — reviewer_order_violation=true is an immediate block
                      (Pitfall 5: transcript-first read enforcement)
-  * Budget         — at most MAX_FLAGS=5 flags (Pitfall 4: rubric ceiling)
+  * Budget         — none: the reviewer reports every contradiction in one
+                     pass (a cap made it report a few per round)
   * Citation       — every flag.citation MUST resolve to an A-NNN that exists
                      in transcript.md (Pitfall 1: no missing-detail flags)
   * Binary verdict — verdict must be 'block' iff flags is non-empty,
@@ -61,13 +62,6 @@ KNOWN_FLAG_KEYS = frozenset(
     }
 )
 
-# Pitfall 4 ceiling — synced with reviewer rubric prose in
-# plugins/forge/scripts/setup-forge.sh R3.5 heredoc (Plan 06-03).
-# 5 flags is the budget; over-budget reviews are rejected so the
-# reviewer cannot "spam" the spec with a long flag list and effectively
-# turn the gate into noise.
-MAX_FLAGS = 5
-
 # Inline ANSWER_BLOCK_RE — byte-equivalent to validate-spec.py:61-68.
 # Phase 1 Plan 01-03 precedent (inline regex in test files because
 # dash-named filename validate-spec.py is not a valid Python identifier).
@@ -109,7 +103,6 @@ def validate_spec_review(review_path: Path, transcript_path: Path) -> int:
     Failure modes (each appends a FAIL line to stdout before returning 1):
       * Closed-schema violation — unknown top-level or per-flag keys
       * Order violation — reviewer_order_violation=true
-      * Budget violation — len(flags) > MAX_FLAGS
       * Citation violation — flag.citation empty or not in transcript A-IDs
       * Verdict violation — non-binary verdict mapping vs. flag list shape
       * Internal inconsistency — flag_count disagrees with len(flags)
@@ -182,12 +175,6 @@ def validate_spec_review(review_path: Path, transcript_path: Path) -> int:
             f"flags field must be a JSON array, got {type(flags).__name__}"
         )
         flags = []  # short-circuit further per-flag checks
-
-    # Check 4: Flag budget ceiling (Pitfall 4)
-    if len(flags) > MAX_FLAGS:
-        failures.append(
-            f"Flag budget exceeded: {len(flags)} flags, max {MAX_FLAGS}"
-        )
 
     # Check 5: Per-flag citation (Pitfall 1) and per-flag closed schema
     for idx, flag in enumerate(flags):

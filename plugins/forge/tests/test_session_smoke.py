@@ -1,9 +1,9 @@
-"""Smoke tests for plugins/forge/scripts/setup-forge.sh — R1.75 emission.
+"""Smoke tests for plugins/forge/scripts/session.py — R1.75 emission.
 
 Wave 0 (Plan 01-01) baseline: both tests in this file MUST be RED initially.
-The setup-forge.sh changes from Plan 02 turn them green.
+The session.py changes from Plan 02 turn them green.
 
-Each test invokes setup-forge.sh via subprocess (real script, no mocks) and
+Each test invokes session.py via subprocess (real script, no mocks) and
 asserts content of the assembled prompt file.
 """
 
@@ -18,7 +18,7 @@ def test_implicit_fact_phase_emitted(run_setup_forge):
 
     # The prompt file must exist and contain the new R1.75 phase content.
     assert result.prompt_path is not None, (
-        "Expected setup-forge.sh to emit a prompt file path on stdout; "
+        "Expected session.py to emit a prompt file path on stdout; "
         f"stdout:\n{result.process.stdout}\nstderr:\n{result.process.stderr}"
     )
     prompt = result.prompt_text
@@ -44,7 +44,7 @@ def test_closed_vocab_in_prompt(run_setup_forge):
     result = run_setup_forge("test-feature", "--no-survey")
 
     assert result.prompt_path is not None, (
-        "Expected setup-forge.sh to emit a prompt file; "
+        "Expected session.py to emit a prompt file; "
         f"stdout:\n{result.process.stdout}\nstderr:\n{result.process.stderr}"
     )
     prompt = result.prompt_text
@@ -67,7 +67,7 @@ def test_closed_vocab_in_prompt(run_setup_forge):
 def test_spec_template_emits_typed_tables(run_setup_forge):
     """Plan 02-01 RED stub — turns green when Plan 02-02 lands.
 
-    Plan 02-02 extends setup-forge.sh's SPEC TEMPLATE block to:
+    Plan 02-02 extends session.py's SPEC TEMPLATE block to:
       * replace ## Global Invariants bullet list with the 5-column
         invariants table (ID | statement | applies-to | violation | citation)
       * add a new ## State Transitions section (6-column table)
@@ -76,7 +76,7 @@ def test_spec_template_emits_typed_tables(run_setup_forge):
         documented sentinel-row form
 
     Each assertion uses plain ``in prompt_text`` matching against the
-    assembled prompt setup-forge.sh dumps to stdout (run_setup_forge
+    assembled prompt session.py dumps to stdout (run_setup_forge
     fixture). The header-row format is checked permissively (pipe-stripped,
     optional whitespace) so Plan 02-02 has wiggle room on exact column
     naming; the column COUNT and CORE COLUMN NAMES must match.
@@ -86,7 +86,7 @@ def test_spec_template_emits_typed_tables(run_setup_forge):
     result = run_setup_forge("test-feature", "--no-survey")
 
     assert result.prompt_path is not None, (
-        "Expected setup-forge.sh to emit a prompt; "
+        "Expected session.py to emit a prompt; "
         f"stdout:\n{result.process.stdout}\nstderr:\n{result.process.stderr}"
     )
     prompt = result.prompt_text
@@ -159,19 +159,19 @@ def test_spec_template_emits_typed_tables(run_setup_forge):
 
 
 # -----------------------------------------------------------------------------
-# Flag hygiene (AC-015): setup-forge.sh's argument loop must REFUSE unknown
+# Flag hygiene (AC-015): session.py's argument loop must REFUSE unknown
 # options rather than absorb them into FEATURE_NAME.
 #
 # Before the fix, the `*)` catch-all appended anything it did not recognise to
 # FEATURE_NAME, so `--bogus-flag` silently became part of FEATURE_SLUG and the
 # run landed in the wrong output directory. The refusal branch mirrors the
-# script's existing hard-fail idiom (setup-forge.sh: "Feature name is required"
+# script's existing hard-fail idiom (session.py: "Feature name is required"
 # -> echo >&2 + exit 1).
 # -----------------------------------------------------------------------------
 def _names_containing(root, needle):
     """Every path name under ``root`` containing ``needle`` (case-insensitive).
 
-    Used to prove a flag never reached FEATURE_SLUG: setup-forge.sh derives
+    Used to prove a flag never reached FEATURE_SLUG: session.py derives
     every output directory from the slug, so a flag absorbed into FEATURE_NAME
     shows up as a directory name on disk.
     """
@@ -189,7 +189,7 @@ def test_unknown_flag_is_refused(run_setup_forge):
     result = run_setup_forge("test-feature", "--bogus-flag")
 
     assert result.process.returncode != 0, (
-        "Expected setup-forge.sh to REFUSE the unknown flag '--bogus-flag' "
+        "Expected session.py to REFUSE the unknown flag '--bogus-flag' "
         f"with a non-zero exit; got returncode {result.process.returncode}.\n"
         f"stdout:\n{result.process.stdout[:2000]}\n"
         f"stderr:\n{result.process.stderr}"
@@ -211,12 +211,12 @@ def test_unknown_flag_does_not_reach_the_feature_slug(run_setup_forge, tmp_path)
         f"say anything about the slug; returncode {result.process.returncode}"
     )
 
-    # setup-forge.sh runs with cwd=tmp_path and builds every output path from
+    # session.py runs with cwd=tmp_path and builds every output path from
     # FEATURE_SLUG, so an absorbed flag would surface as a directory whose name
     # contains "bogus" (the pre-fix slug was "test-feature-bogus-flag").
     strays = _names_containing(tmp_path, "bogus")
     assert not strays, (
-        "The refused flag leaked into the feature slug — setup-forge.sh "
+        "The refused flag leaked into the feature slug — session.py "
         f"created these paths from it: {strays}"
     )
 
@@ -246,7 +246,7 @@ def test_mode_flags_are_accepted_and_kept_out_of_the_slug(run_setup_forge, tmp_p
     strays = _names_containing(tmp_path, "greenfield")
     assert not strays, (
         "The '--greenfield' mode flag leaked into the feature slug — "
-        f"setup-forge.sh created these paths from it: {strays}"
+        f"session.py created these paths from it: {strays}"
     )
 
 

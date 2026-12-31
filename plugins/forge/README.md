@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/forge-4.15.0-1E88E5?style=flat-square" alt="forge 4.15.0"/>
+  <img src="https://img.shields.io/badge/forge-4.16.0-1E88E5?style=flat-square" alt="forge 4.16.0"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -58,8 +58,9 @@ Forge has no modes to pick. Before the survey it takes a first look at your requ
 | **R2 INTERVIEW** | Adaptive `AskUserQuestion` interview that asks individually only the decisions the code cannot settle and puts the rest to you as blocks of defaults; brownfield mode adds flow-graph + node-by-node hop confirmation; **INTV-01** captures implicit environmental facts as `A-AUTO-NNN` entries | `transcript.md` (every answer tagged `A-NNN` with `[IMPLICIT_FACT:*]` markers) |
 | **R3 SPEC** | Writes `spec.md` with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables (**TYPE-01**); brownfield runs additionally write `flow-delta.json` | `spec.md`, optional `flow-delta.json` |
 | **R3.4 COLD READ** | Sizes the spec against one builder's budget, then a reader that saw neither the interview nor the survey reads the draft spec and the code it names and lists what a builder would have to guess, what cannot be checked, what conflicts, where spec and code disagree, and what forces one sequential build. You answer the findings before the spec is reviewed | `spec-size.json`, `cold-read.json` |
-| **R3.5 PROBE** | Adversarial reviewer (**PROBE-01**) reads the draft spec as a Foundry teammate would; flags ambiguities, missing citations, contradictory `[from A-NNN]` chains | `PROBE-NNN` findings appended to spec, resolved before SPEC FORGED |
+| **R3.5 PROBE** | Adversarial reviewer (**PROBE-01**) checks the draft spec against the transcript and reports every contradiction it can ground in one pass, with no cap; after you settle them, the next round re-checks only those flags and what changed since, and a clean re-check is followed by one more full pass before the spec can be sealed | `spec-review.json`, one `spec-review-N.json` per round |
 | **R4 VALIDATE** | `validate-spec.py` mechanically checks file references, citations, coverage, verbatim Locked-fidelity, and `spec_format_version` frontmatter (**TYPE-02**), then `--seal` stamps the spec with a hash of its content | non-zero exit on any failure; `sealed_by:` in the frontmatter |
+| **Report** | `forge report` writes where the time went by phase, the questions asked (and how many came after the spec was written), each review round's flags, and how many earlier answers were replaced | `report.md` |
 | **Build handoff** | `build-handoff.py` reads the spec's size and the earlier trowel and foundry runs in the repository and prints a complete command for each builder, trowel first, with the reason for every flag | paste-ready `/trowel:build` and `/foundry:start` commands |
 
 ---
@@ -70,7 +71,11 @@ Forge has no modes to pick. Before the survey it takes a first look at your requ
 forge-specs/
 └── {feature-slug}/
     ├── spec.md            # The locked spec
-    ├── transcript.md      # Every answer, tagged A-NNN
+    ├── transcript.md      # Every answer, tagged A-NNN; written only by `forge answer`
+    ├── decisions.md       # The ledger: one line per settled point, kept by `forge answer`
+    ├── events.jsonl       # When each forge command ran
+    ├── report.md          # Where the time went, questions, review rounds
+    ├── start.md           # The session's opening instructions
     ├── state.md           # Mode + spec_type + cohort metadata
     ├── spec-size.json     # R3.4 — the spec against one builder's budget
     ├── cold-read.json     # R3.4 — the cold reader's findings
@@ -126,12 +131,11 @@ The `spec.md` carries:
 
 | Agent | Used in | Notes |
 |---|---|---|
-| `flow-interviewer.md` | R2 (brownfield) | Walks the user node-by-node through the LSP-anchored graph |
 | `researcher.md` | R1.5 | Targeted ecosystem research per identified domain |
 | `build-reader.md` | R3.4 | Cold read of the draft spec against the code, with no interview context; emits `cold-read.json` |
 | `spec-reviewer.md` | R3.5 (PROBE-01) | Adversarial review of the draft spec; emits `spec-review.json` with a binary block/pass verdict |
 
-Forge's own interview thread — R1 SYNTHESIZE, R1.75, R2 INTERVIEW, R3 SPEC and R4 VALIDATE — and its four R0 Explore surveyors all run on your **session model**, so `/model` already steers them. The agents above are the only ones carrying a pin of their own.
+Forge's own interview thread — R1 SYNTHESIZE, R1.75, R2 INTERVIEW, R3 SPEC and R4 VALIDATE — and its four R0 Explore surveyors all run on your **session model**, so `/model` already steers them. Of the agents above, the cold reader and the spec reviewer follow the session model too (`model: inherit`); only the researcher is pinned, to `sonnet`.
 
 ---
 
@@ -144,7 +148,7 @@ Forge declares one `userConfig` option, `model`, in `.claude-plugin/plugin.json`
 | Option key | `model` |
 | Accepted values | `opus`, `sonnet`, `haiku`, `fable`, `inherit` |
 | Any other value | Refused, with a message naming the accepted set |
-| Unset | No model parameter is emitted at any spawn. Every agent's frontmatter pin governs and behaviour is identical to today |
+| Unset | No model parameter is emitted at any spawn; each agent's frontmatter governs. `forge:spec-reviewer` and `forge:build-reader` say `inherit`, so they run on your session model: the spec is never checked by a weaker model than the one that wrote it |
 
 Set it per plugin, under `pluginConfigs[<plugin-id>].options`. For one session, pass it inline:
 
@@ -160,7 +164,8 @@ To persist it, put the same `pluginConfigs` block in `~/.claude/settings.json`. 
 
 | Agent | Baseline pin | Steerable by `model`? |
 |---|---|---|
-| `forge:spec-reviewer` | opus, `effort: high` (was sonnet) | Yes |
+| `forge:spec-reviewer` | `inherit` (your session model), `effort: high` (was opus) | Yes |
+| `forge:build-reader` | `inherit` (your session model), `effort: high` (was opus) | No |
 | `foundry:flow-mapper` † | opus, `effort: high` (was sonnet) | Yes |
 | `foundry:teammate` ‡ | opus, `effort: xhigh` | Yes — but by **foundry's** option, not this one |
 | `foundry:assayer` | opus, `effort: max` | No — fixed baseline |
@@ -195,7 +200,9 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 
 | Script | What it does |
 |---|---|
-| `scripts/setup-forge.sh` | One-shot setup hook for the slash commands |
+| `scripts/forge` (`forge.py`) | The one command line the session runs. Each command prints one JSON line: `init`, `answer`, `ledger`, `size`, `review-brief`, `review`, `validate`, `handoff`, `amend-brief`, `report`. The scripts below are what it runs |
+| `scripts/session.py` | Creates the session directory and assembles the session's instructions from `prompts/`; run by `forge init` |
+| `prompts/` | The words of every instruction, one file per phase. `session.py` decides which a run gets and fills in the session's values |
 | `scripts/validate-spec.py` | Deterministic R4 gate; verifies citations, coverage, verbatim Locked-fidelity, frontmatter version. Exits non-zero on any failure. `--seal` stamps a passing spec |
 | `scripts/validate_spec_review.py` | Checks the R3.5 reviewer's `spec-review.json` |
 | `scripts/spec-size.py` | R3.4: measures the spec against one builder's budget |
@@ -207,10 +214,10 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 ## Tests
 
 ```bash
-cd plugins/forge && uv run --with pytest --with pyyaml pytest -q
+cd plugins/forge && uv run --with pytest pytest -q
 ```
 
-Current baseline: **93 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
+Current baseline: **106 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
 
 ---
 
@@ -220,6 +227,7 @@ Current baseline: **93 passed + 1 skipped** (synthetic-fixture suite). The skipp
 |---|---|
 | 4.14.0 | A default is checked against every earlier answer before it is offered; a changed answer is recorded with a `**Replaces:**` line and the validator refuses a spec that still carries the replaced words |
 | 4.15.0 | Defaults and options are written so they cannot collide (one decision per sentence, named scope, no restated answers) and each is looked up in a ledger of settled points, `decisions.md`, before it is offered |
+| 4.16.0 | One `forge` command line, one JSON line per command: `forge answer` is the only writer of the transcript and keeps the decision ledger in code. The reviewer reports every contradiction in one pass and then re-checks only its flags. `report.md` with timings and counts. A short `/forge:help`, tested against the commands and flags it describes. `setup-forge.sh` is gone: its text is in `prompts/` and its logic in `session.py` |
 | 4.13.0 | The seal (`validate-spec.py --seal`); `## Manual Steps`; each later phase's rules read from a file when the run reaches it |
 | 4.12.0 | `/forge:amend` |
 | 4.11.0 | Verification commands are written with their directory |

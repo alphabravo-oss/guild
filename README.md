@@ -132,7 +132,7 @@
 </table>
 
 
-<sub><img src="https://img.shields.io/badge/forge-4.15.0-1E88E5?style=flat-square" alt="forge 4.15.0"/> <img src="https://img.shields.io/badge/trowel-0.4.0-F57C00?style=flat-square" alt="trowel 0.4.0"/> <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
+<sub><img src="https://img.shields.io/badge/forge-4.16.0-1E88E5?style=flat-square" alt="forge 4.16.0"/> <img src="https://img.shields.io/badge/trowel-0.4.0-F57C00?style=flat-square" alt="trowel 0.4.0"/> <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
 
 
 </div>
@@ -429,7 +429,7 @@ flowchart LR
 |---|---|
 | trowel | `trowel-archive/{run}/` — state, the spec as built and its index, the plan and slice briefs, every round's checks, each fixer's report, `report.md` and `report.json`. Code lands on the `trowel/{run}` branch |
 | foundry | `foundry-archive/{run}/` — every prompt, acceptance check, handoff, the defect ledger, the observations ledger, per-agent progress ledgers, and per-cycle stream roll-ups. Full audit trail; `migrate-archive.py` upgrades older archives in place. |
-| forge | `forge-specs/{slug}/` — `spec.md`, `transcript.md`, the survey, `cold-read.json`, `spec-size.json`, and `flow-delta.json` on brownfield runs |
+| forge | `forge-specs/{slug}/` — `spec.md`, `transcript.md`, the decision ledger `decisions.md`, `report.md`, the survey, `cold-read.json`, `spec-size.json`, and `flow-delta.json` on brownfield runs |
 | adhoc / tldr | dotfiles in `~/.claude/` — survive `/clear` and compaction. adhoc logs every gate decision to `.adhoc-citations-log.jsonl` |
 | crew | `.crew/runs/` for resume |
 | tidy / damu | atomic commits — any applied change is one revert away |
@@ -470,7 +470,7 @@ flowchart LR
 | **`/forge:amend`** — turns a build report into decisions, a spec update and the next build command | `commands/amend.md` · `amend-brief.py` |
 | **The seal** — `validate-spec.py --seal` stamps the validated spec with a hash; an edit afterwards breaks it and trowel refuses the build | `validate-spec.py` |
 | **`## Manual Steps`** — work no build can do has its own section, and the cold reader flags a requirement that belongs there | spec template · `build-reader` |
-| **Each rule stated once, loaded when needed** — the command's instructions are half the size, and each later phase's rules are read from a file when the run reaches it | `plan.md` · `setup-forge.sh` |
+| **Each rule stated once, loaded when needed** — the command's instructions are half the size, and each later phase's rules are read from a file when the run reaches it | `plan.md` · `prompts/` |
 | **Verification commands carry their directory** (`cd platform && npm run test:ui`) | spec template |
 
 ### forge 4.5 – 4.9 — no mode to pick, fewer questions, a cold read

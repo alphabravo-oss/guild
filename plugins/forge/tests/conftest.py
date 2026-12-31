@@ -20,9 +20,9 @@ This file exposes the following reusable fixtures:
   in Plan 01-03 to satisfy the validator's structural checks (APPENDIX_INCOMPLETE,
   UNCITED_ANSWERS, UNSOURCED_BULLET, MISSING_GI_ENTRIES) which were impossible
   to satisfy with one static spec across multiple transcript fixtures.
-- ``run_setup_forge``: function invoking ``setup-forge.sh`` via subprocess and
+- ``run_setup_forge``: function invoking ``session.py`` via subprocess and
   returning the captured ``CompletedProcess`` along with the resolved prompt
-  file path (which contains the assembled R0-R4 instructions setup-forge writes
+  file path (which contains the assembled R0-R4 instructions session.py writes
   before the interactive interview begins).
 - ``run_typed_validator_subprocess`` (Plan 02-01): function that synthesizes a
   spec body containing the THREE Phase 2 typed tables (invariants /
@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -67,19 +68,19 @@ _ARCH_INVARIANT_TAG_RE = re.compile(r"\[ARCH_INVARIANT")
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = PLUGIN_ROOT / "scripts"
 VALIDATE_SPEC = SCRIPTS_DIR / "validate-spec.py"
-SETUP_FORGE = SCRIPTS_DIR / "setup-forge.sh"
+SETUP_FORGE = SCRIPTS_DIR / "session.py"  # was session.py; same arguments, same output
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 
 
 @dataclass
 class SetupForgeResult:
-    """Captured artefacts from a ``setup-forge.sh`` invocation.
+    """Captured artefacts from a ``session.py`` invocation.
 
     ``process`` is the subprocess.CompletedProcess returned by ``subprocess.run``.
     ``prompt_path`` is the resolved path to the assembled prompt file (the file
-    setup-forge.sh writes via the ``PROMPT_FILE`` mktemp before printing it).
+    session.py writes via the ``PROMPT_FILE`` mktemp before printing it).
     ``prompt_text`` is the contents of that prompt file (or empty string when
-    setup-forge.sh exited non-zero before emitting the prompt).
+    session.py exited non-zero before emitting the prompt).
     """
 
     process: subprocess.CompletedProcess
@@ -631,12 +632,12 @@ def run_typed_validator_subprocess(
 
 @pytest.fixture
 def run_setup_forge(tmp_path: Path) -> Callable[..., SetupForgeResult]:
-    """Invoke setup-forge.sh via subprocess and capture the assembled prompt.
+    """Invoke session.py via subprocess and capture the assembled prompt.
 
-    setup-forge.sh assembles the R0-R4 prompt in a mktemp PROMPT_FILE, then
+    session.py assembles the R0-R4 prompt in a mktemp PROMPT_FILE, then
     reads it into ``$INTERVIEW_PROMPT`` and ``rm``s the temp file before
     ``echo "$INTERVIEW_PROMPT"`` dumps the entire prompt content to stdout
-    (see setup-forge.sh:1505-1509,1705). There is no persistent prompt-file
+    (see session.py:1505-1509,1705). There is no persistent prompt-file
     path on stdout — the prompt content IS the stdout.
 
     For smoke testing we mirror that reality: write stdout to a per-test
@@ -650,13 +651,13 @@ def run_setup_forge(tmp_path: Path) -> Callable[..., SetupForgeResult]:
         assert "PHASE R1.75" in result.prompt_text
 
     The function accepts variadic positional args that get passed to
-    setup-forge.sh as-is (including the FEATURE_NAME positional and any flags).
+    session.py as-is (including the FEATURE_NAME positional and any flags).
     cwd is the pytest tmp_path so the FEATURE_SLUG output directory does not
     pollute the repo.
     """
 
     def _runner(*args: str) -> SetupForgeResult:
-        cmd = ["bash", str(SETUP_FORGE), *args]
+        cmd = [sys.executable, str(SETUP_FORGE), *args]
         proc = subprocess.run(
             cmd,
             capture_output=True,
@@ -665,7 +666,7 @@ def run_setup_forge(tmp_path: Path) -> Callable[..., SetupForgeResult]:
             cwd=str(tmp_path),
         )
 
-        # setup-forge.sh dumps the assembled prompt content directly on stdout
+        # session.py dumps the assembled prompt content directly on stdout
         # via `echo "$INTERVIEW_PROMPT"` at the end. Persist it to a sentinel
         # file inside tmp_path so prompt_path is non-None on success and
         # prompt_text is readable for assertions. On non-zero exit, leave

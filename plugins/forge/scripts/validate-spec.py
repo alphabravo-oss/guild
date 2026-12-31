@@ -20,7 +20,7 @@ Exits 0 on pass, 1 on any failure, 2 on usage error.
 Usage: validate-spec.py <spec.md> <transcript.md>
 
 This script is the authoritative R4 gate. The model's self-check prose in
-setup-forge.sh is advisory; this script is load-bearing. If the script fails,
+prompts/spec.md is advisory; this script is load-bearing. If the script fails,
 finalization must not proceed.
 """
 
@@ -146,7 +146,7 @@ TYPED_SECTION_HEADINGS = ("Global Invariants", "State Transitions", "Contracts")
 # Strict allowlist (closed-vocabulary discipline parallel to Phase 1's
 # VALID_IMPLICIT_FACT_CATEGORIES and Phase 2's TYPED_SECTION_HEADINGS).
 # Bumping a version requires (a) editing this allowlist, (b) editing
-# setup-forge.sh's SPEC TEMPLATE literal, (c) re-running the
+# the SPEC TEMPLATE literal in prompts/spec.md, (c) re-running the
 # cross-script alignment test in test_versioned_alignment.py.
 KNOWN_SPEC_FORMAT_VERSIONS: tuple[str, ...] = ("v2.0", "v2.1")
 IMPLICIT_DEFAULT_SPEC_FORMAT_VERSION = "v2.0"
@@ -1194,7 +1194,7 @@ def check_spec_format_version(body: str, report: Report) -> tuple[int, int]:
             f"Phase 3 / TYPE-02 enforces a strict allowlist; bumping "
             f"a version requires editing KNOWN_SPEC_FORMAT_VERSIONS "
             f"in validate-spec.py AND the SPEC TEMPLATE literal in "
-            f"setup-forge.sh together (cross-script alignment is "
+            f"prompts/spec.md together (cross-script alignment is "
             f"covered by test_versioned_alignment.py)."
         )
         # Return implicit default so downstream checks still run with
@@ -1404,7 +1404,7 @@ def check_typed_sections(
                 f"table has {len(first_row)} columns; expected "
                 f"{len(expected_cols)} ({' | '.join(expected_cols)}). "
                 f"Re-emit the table with the documented column shape per "
-                f"setup-forge.sh SPEC TEMPLATE block."
+                f"SPEC TEMPLATE block in prompts/spec.md."
             )
 
     # ---- Rule 2 + Rule 3 iterate per row of each present section ----

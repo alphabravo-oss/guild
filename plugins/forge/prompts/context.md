@@ -1,0 +1,6 @@
+
+## PROVIDED CONTEXT
+
+```
+{{CONTEXT_CONTENT}}
+```

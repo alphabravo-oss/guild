@@ -1,11 +1,3 @@
----
-name: flow-interviewer
-description: V3 brownfield R2 methodology reference. IMPORTANT — this document is a METHODOLOGY REFERENCE, NOT a spawned subagent. V3 R2 runs in the main Claude thread (see forge/references/brownfield.md, R2) because subagents cannot call AskUserQuestion. Do NOT spawn this file as a subagent — without AskUserQuestion the spawned agent has no way to ask the user and silently falls back to forced decisions.
-tools: Read, Grep, Glob, Bash, Write, Edit, AskUserQuestion
-model: opus
-effort: high
----
-
 # Flow-Interviewer — METHODOLOGY REFERENCE
 
 This document describes the brownfield V3 R2 interview methodology. The main Claude thread follows this methodology directly — it does NOT spawn this document as a subagent. Subagent runtimes have no `AskUserQuestion`, so a spawned subagent cannot conduct the interactive node-by-node interview and silently falls back to forced decisions. The methodology must run in the main thread (the session that ran `/forge:plan`); see `forge/references/brownfield.md`, R2, for the executable procedure.
