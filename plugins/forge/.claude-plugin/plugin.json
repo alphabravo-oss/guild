@@ -9,7 +9,7 @@
     "model": {
       "type": "string",
       "title": "Agent model",
-      "description": "Model for this plugin's config-steerable agents. Accepted values: opus, sonnet, haiku, fable, inherit. Leave unset to change nothing — each agent's own model pin governs.",
+      "description": "Model for this plugin's config-steerable agents. Accepted values: opus, sonnet, haiku, fable, inherit. Leave unset and the spec reviewer and cold reader run on your session model; set it to move the reviewer and flow-mapper elsewhere.",
       "required": false
     }
   }

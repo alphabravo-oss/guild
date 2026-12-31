@@ -1,6 +1,6 @@
 ---
 name: build-reader
-model: opus
+model: inherit
 effort: high
 description: R3.4 cold reader. Reads the draft spec.md the way a builder will, with no interview and no survey, then reads the code the spec names, and writes cold-read.json listing what a builder would have to guess, what cannot be checked, what conflicts, and where the spec and the code disagree. Spawned during the R3.4 COLD READ phase of /forge:plan, after the draft spec is written and before the R3.5 spec review.
 tools: Read, Grep, Glob, Bash, Write

@@ -185,3 +185,11 @@ def test_help_names_every_command_and_every_flag():
     assert f"default `{default}`" in text
     assert "docs/specs" not in text and "docs/recon" not in text
     assert len(text.splitlines()) < 90, "the help has grown; reasons belong in the README"
+
+
+def test_the_agents_that_check_the_spec_run_on_the_session_model_by_default():
+    """The session writes the spec; a pinned alias could put a weaker model in charge of checking it."""
+    for name in ("spec-reviewer", "build-reader"):
+        head = (PLUGIN / "agents" / f"{name}.md").read_text().split("---")[1]
+        assert re.search(r"^model: inherit$", head, re.MULTILINE), f"{name} must default to the session model"
+        assert re.search(r"^effort: high$", head, re.MULTILINE)

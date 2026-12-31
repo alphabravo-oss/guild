@@ -273,7 +273,7 @@ To persist it, put the same `pluginConfigs` block in `~/.claude/settings.json`. 
 |---|---|---|
 | `foundry:teammate` | opus, `effort: xhigh` | Yes |
 | `foundry:flow-mapper` † | opus, `effort: high` (was sonnet) | Yes — but by **forge's** option, not this one |
-| `forge:spec-reviewer` ‡ | opus, `effort: high` (was sonnet) | Yes — but by **forge's** option, not this one |
+| `forge:spec-reviewer` ‡ | `inherit` (the session model), `effort: high` (was opus) | Yes — but by **forge's** option, not this one |
 | `foundry:assayer` | opus, `effort: max` | No — fixed baseline |
 | `foundry:intent-carrier` | opus, `effort: max` | No — fixed baseline |
 | `foundry:test-observations-adjudicator` | opus, `effort: max` | No — fixed baseline |

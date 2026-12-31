@@ -136,7 +136,7 @@ The `spec.md` carries:
 | `build-reader.md` | R3.4 | Cold read of the draft spec against the code, with no interview context; emits `cold-read.json` |
 | `spec-reviewer.md` | R3.5 (PROBE-01) | Adversarial review of the draft spec; emits `spec-review.json` with a binary block/pass verdict |
 
-Forge's own interview thread — R1 SYNTHESIZE, R1.75, R2 INTERVIEW, R3 SPEC and R4 VALIDATE — and its four R0 Explore surveyors all run on your **session model**, so `/model` already steers them. The agents above are the only ones carrying a pin of their own.
+Forge's own interview thread — R1 SYNTHESIZE, R1.75, R2 INTERVIEW, R3 SPEC and R4 VALIDATE — and its four R0 Explore surveyors all run on your **session model**, so `/model` already steers them. Of the agents above, the cold reader and the spec reviewer follow the session model too (`model: inherit`); only the researcher is pinned, to `sonnet`.
 
 ---
 
@@ -149,7 +149,7 @@ Forge declares one `userConfig` option, `model`, in `.claude-plugin/plugin.json`
 | Option key | `model` |
 | Accepted values | `opus`, `sonnet`, `haiku`, `fable`, `inherit` |
 | Any other value | Refused, with a message naming the accepted set |
-| Unset | No model parameter is emitted at any spawn. Every agent's frontmatter pin governs and behaviour is identical to today |
+| Unset | No model parameter is emitted at any spawn; each agent's frontmatter governs. `forge:spec-reviewer` and `forge:build-reader` say `inherit`, so they run on your session model: the spec is never checked by a weaker model than the one that wrote it |
 
 Set it per plugin, under `pluginConfigs[<plugin-id>].options`. For one session, pass it inline:
 
@@ -165,7 +165,8 @@ To persist it, put the same `pluginConfigs` block in `~/.claude/settings.json`. 
 
 | Agent | Baseline pin | Steerable by `model`? |
 |---|---|---|
-| `forge:spec-reviewer` | opus, `effort: high` (was sonnet) | Yes |
+| `forge:spec-reviewer` | `inherit` (your session model), `effort: high` (was opus) | Yes |
+| `forge:build-reader` | `inherit` (your session model), `effort: high` (was opus) | No |
 | `foundry:flow-mapper` † | opus, `effort: high` (was sonnet) | Yes |
 | `foundry:teammate` ‡ | opus, `effort: xhigh` | Yes — but by **foundry's** option, not this one |
 | `foundry:assayer` | opus, `effort: max` | No — fixed baseline |
@@ -214,10 +215,10 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 ## Tests
 
 ```bash
-cd plugins/forge && uv run --with pytest --with pyyaml pytest -q
+cd plugins/forge && uv run --with pytest pytest -q
 ```
 
-Current baseline: **103 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
+Current baseline: **104 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
 
 ---
 
