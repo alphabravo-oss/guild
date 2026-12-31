@@ -193,3 +193,14 @@ def test_the_agents_that_check_the_spec_run_on_the_session_model_by_default():
         head = (PLUGIN / "agents" / f"{name}.md").read_text().split("---")[1]
         assert re.search(r"^model: inherit$", head, re.MULTILINE), f"{name} must default to the session model"
         assert re.search(r"^effort: high$", head, re.MULTILINE)
+
+
+def test_help_can_be_reached_by_an_agent_and_says_when():
+    head = (PLUGIN / "commands" / "help.md").read_text().split("---")[1]
+    assert "hide-from-slash-command-tool" not in head and "disable-model-invocation" not in head
+    assert "Use when" in head
+
+
+def test_every_agent_file_is_an_agent_that_is_spawned():
+    """A reference document in agents/ is registered as an agent and can be spawned by mistake."""
+    assert sorted(p.stem for p in (PLUGIN / "agents").glob("*.md")) == ["build-reader", "researcher", "spec-reviewer"]

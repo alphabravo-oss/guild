@@ -131,7 +131,6 @@ The `spec.md` carries:
 
 | Agent | Used in | Notes |
 |---|---|---|
-| `flow-interviewer.md` | R2 (brownfield) | Walks the user node-by-node through the LSP-anchored graph |
 | `researcher.md` | R1.5 | Targeted ecosystem research per identified domain |
 | `build-reader.md` | R3.4 | Cold read of the draft spec against the code, with no interview context; emits `cold-read.json` |
 | `spec-reviewer.md` | R3.5 (PROBE-01) | Adversarial review of the draft spec; emits `spec-review.json` with a binary block/pass verdict |
@@ -218,7 +217,7 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 cd plugins/forge && uv run --with pytest pytest -q
 ```
 
-Current baseline: **104 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
+Current baseline: **106 passed + 1 skipped** (synthetic-fixture suite). The skipped test is `test_typed_sections.py`'s Plan 02-03 gate — it waits for `check_typed_sections` to be extracted into an importable module.
 
 ---
 

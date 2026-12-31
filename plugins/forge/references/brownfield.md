@@ -39,7 +39,7 @@ R1.5 RESEARCH runs unchanged. Same targeted stale-knowledge invalidation.
 
 In brownfield mode, R2 is conducted **in the main Claude thread** (this session) — NOT by a spawned subagent. Subagents cannot call `AskUserQuestion`, which makes interactive node-by-node confirmation impossible from a subagent runtime. You (the main thread) have `AskUserQuestion` and will use it.
 
-The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.md` as a reference. Read it once if you need the full procedure. The executable steps are below.
+The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/references/flow-interview.md` as a reference. Read it once if you need the full procedure. The executable steps are below.
 
 **Procedure (main thread executes, not a subagent):**
 
@@ -144,7 +144,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 
 10. **Emit `flow-delta.json`.** Use the `Write` tool to create `{survey_dir}/flow-delta.json`. Include `user_intent_summary`, `packets[]` (with `consumes`, `produces`, `depends_on`, `terminal_slice`), `schema_version: "v3.0"`, `flow_graph_ref: "flow-graph.json"`, `generated_at`, and `entrypoint_node_id` (copied from `state.md` — this records the user-confirmed attachment point for downstream traceability).
 
-**CRITICAL: no subagent for R2.** If you catch yourself about to `Agent(subagent_type="forge:flow-interviewer", ...)` or similar, STOP. That is the failure mode we are specifically avoiding. Subagents have no `AskUserQuestion`. The `flow-interviewer.md` file is a methodology reference; you execute the methodology yourself.
+**CRITICAL: no subagent for R2.** If you catch yourself about to spawn an agent to run the interview, STOP. That is the failure mode we are specifically avoiding. Subagents have no `AskUserQuestion`. The `flow-interviewer.md` file is a methodology reference; you execute the methodology yourself.
 
 **If the user asks to fast-forward (batch-confirm remaining hops):** offer a single `AskUserQuestion` showing all remaining proposed hops as one block, with options `confirm all` / `pick specific hops to review`. Log the override in `concerns.md` so we know they skipped node-by-node.
 

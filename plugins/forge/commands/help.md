@@ -1,6 +1,5 @@
 ---
-description: "Explain how forge plans a spec and what its commands and flags do"
-hide-from-slash-command-tool: "true"
+description: "Explain how forge plans a spec and what its commands and flags do. Use when the user asks what forge is, which forge command or flag to use, what a phase or a file in a forge session directory is for, or why a forge run stopped."
 ---
 
 # forge help

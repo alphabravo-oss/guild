@@ -18,7 +18,7 @@ to this file.
 
 Phase 1+2+3+4+5 byte-equivalence is preserved by living in a NEW
 module — no edits to test_validate_spec.py / test_typed_sections.py /
-test_versioned_spec_format.py / test_setup_forge_smoke.py /
+test_versioned_spec_format.py / test_session_smoke.py /
 test_foundry_decompose_propagation.py / test_versioned_alignment.py.
 """
 
