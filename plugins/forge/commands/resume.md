@@ -1,6 +1,6 @@
 ---
 description: "Resume an interrupted forge specification interview"
-allowed-tools: ["AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(ls:*)", "Bash(cat:*)", "Bash(python3:*)", "Bash(find:*)", "Bash(wc:*)"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forge:*)", "AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent", "Bash(ls:*)", "Bash(cat:*)", "Bash(python3:*)", "Bash(find:*)", "Bash(wc:*)"]
 disable-model-invocation: "true"
 ---
 
@@ -82,6 +82,8 @@ When the user says "done", "finalize", "finished", or similar, follow that FINAL
 One difference: forge's `model` option is substituted only when `/forge:plan` itself runs. Read from a file, the two model lines in `plan.md` show an unsubstituted placeholder, which its own rules treat as "option unset": spawn the spec reviewer (and the flow-mapper, in a brownfield run) with no `model` parameter.
 
 If the state file says `mode: brownfield`, also read `${CLAUDE_PLUGIN_ROOT}/references/brownfield.md` in full before continuing: it replaces R0 and R2 for that run.
+
+`forge <command>` in the session's instructions is `"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root <project root> <command> --dir <the session directory>`; use this path, not the one the state file recorded, which may be an older install. Answers are recorded with `forge answer` only. A session started before 4.16 has no `decisions.md`: the command starts one, and it holds only what is settled from here on.
 
 Paths come from the state file's frontmatter (`spec_path`, `json_path`, `progress_path`, `transcript_path`), not from this text.
 

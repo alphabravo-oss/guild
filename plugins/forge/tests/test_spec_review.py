@@ -142,20 +142,14 @@ def test_dangling_citation_rejected(fixtures_dir):
     )
 
 
-def test_flag_budget_ceiling(fixtures_dir):
-    """Pitfall 4 — flag_count > MAX_FLAGS=5 rejected at the budget gate."""
+def test_no_flag_budget(fixtures_dir):
+    """The reviewer reports every contradiction in one pass: more than five flags is accepted."""
     result = _run_validator(
         fixtures_dir / "spec_review_over_budget.json",
         fixtures_dir / "transcript_probe_sloppy.md",
     )
-    assert result.returncode == 1, (
-        f"expected exit 1 on over-budget fixture; got {result.returncode}\n"
-        f"stdout: {result.stdout}"
-    )
-    assert "Flag budget exceeded" in result.stdout, (
-        f"expected 'Flag budget exceeded' substring in stdout; "
-        f"got: {result.stdout}"
-    )
+    assert "Flag budget exceeded" not in result.stdout, result.stdout
+    assert result.returncode == 0, result.stdout
 
 
 def test_order_violation_blocks(fixtures_dir):

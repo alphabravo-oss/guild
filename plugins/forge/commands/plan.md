@@ -1,19 +1,21 @@
 ---
 description: "Start a codebase-aware specification interview for a feature"
 argument-hint: "FEATURE_NAME [--context FILE] [--output-dir DIR] [--no-survey] [--focus DIRS] [--first-principles] [--standard] [--brownfield] [--greenfield] [--cosmetic]"
-allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/scripts/setup-forge.sh:*)", "Bash(python3:*)", "Bash(find:*)", "Bash(wc:*)", "AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent"]
+allowed-tools: ["Bash(${CLAUDE_PLUGIN_ROOT}/scripts/forge:*)", "Bash(python3:*)", "Bash(find:*)", "Bash(wc:*)", "AskUserQuestion", "Read", "Write", "Edit", "Glob", "Grep", "Agent"]
 disable-model-invocation: "true"
 ---
 
 # Forge Plan Command
 
-Execute the setup script to initialize the research + interview session:
-
 ```!
-"${CLAUDE_PLUGIN_ROOT}/scripts/setup-forge.sh" $ARGUMENTS
+"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" init $ARGUMENTS
 ```
 
-You are now conducting a codebase-aware specification interview. Follow the instructions provided by the setup script exactly.
+The command above printed one JSON line. If `ok` is false, show `stop` and end here. Otherwise **Read the file it names as `read` in full, now**: it is the setup script's prompt for this session, and `dir` is the session directory.
+
+You are now conducting a codebase-aware specification interview. Follow that prompt exactly.
+
+**forge's code steps.** `forge <command>` below means `"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root <project root> <command> --dir <dir>`. Each prints one JSON line; read `ok` in it, and when it is false read `error` and fix what it names. They are the only way to record an answer (`answer`), read the decision ledger (`ledger`), size the spec (`size`), check a review (`review-brief`, `review`), run the gate (`validate`), write the handoff (`handoff`) and write the run's report (`report`). Do not call the scripts behind them directly, and do not write `transcript.md` or `decisions.md` yourself.
 
 ## RUN PLAN (R-pre)
 
@@ -116,7 +118,7 @@ The setup script's prompt above describes R0 and R1 in full and names a file to 
 6. **R3: SPEC** — write the spec when the user says "done", typed tables included.
 6.5. **R3.4: COLD READ** — size the spec, and have a reader with no interview context find what a builder would have to guess (FINALIZATION SEQUENCE step 4.2).
 7. **R3.5: SPEC REVIEW (PROBE-01)** — the adversarial reviewer checks the spec against the transcript and writes `spec-review.json`; a block returns to R2 (step 4.5).
-8. **R4: VALIDATE** — file and symbol references, coverage, then `validate-spec.py`, the gate in code (step 5).
+8. **R4: VALIDATE** — file and symbol references, coverage, then `forge validate`, the gate in code (step 5).
 
 R0 looks inward (what this codebase is), R1.5 outward (whether what it depends on is current), R1.75 at the environment the user takes for granted. All three feed R2.
 
@@ -173,7 +175,7 @@ In R1, copy every "Request vs code" finding into `reality.md` under a heading of
 
 When the user says "done", "finalize", "finished", or similar. This is the one authoritative copy of the sequence; the setup script's prompt points here.
 
-**Allowed:** reading any file; writing the spec, the JSON spec and the progress file; Glob and Grep to check references; running forge's own scripts (`spec-size.py`, `validate_spec_review.py`, `validate-spec.py`, `build-handoff.py`); spawning the cold reader and the spec reviewer; AskUserQuestion for what those two raise; deleting the state file.
+**Allowed:** reading any file; writing the spec, the JSON spec and the progress file; Glob and Grep to check references; running `forge` commands; spawning the cold reader and the spec reviewer; AskUserQuestion for what those two raise; deleting the state file.
 
 **Forbidden:** any other command or agent; any change to the project's code; any implementation. You are writing spec documents only.
 
@@ -185,7 +187,7 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
 4. Write the draft spec (body + appendix) to the canonical spec path in one Write call.
 4.2. **Run the R3.4 cold read.** Everyone who wrote this spec sat through the interview, so its gaps are invisible to them. This step finds what a builder, who gets only the spec and the repository, would have to make up, while the user is still here to answer.
 
-   a. **Size the spec.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/spec-size.py <spec.md> --root <project root> --json {SESSION_DIR}/spec-size.json` and show the user the line it prints. It is the measure trowel takes before it plans a build. Most real specs are over one builder's budget, and that alone is fine: the build is split into slices. The read figure counts every file under a directory the spec names, so a spec that names whole directories shows a very large number; do not present that as a problem.
+   a. **Size the spec.** Run `forge size` and show the user its `line`. It writes `{SESSION_DIR}/spec-size.json`. It is the measure trowel takes before it plans a build. Most real specs are over one builder's budget, and that alone is fine: the build is split into slices. The read figure counts every file under a directory the spec names, so a spec that names whole directories shows a very large number; do not present that as a problem.
 
    b. **Spawn the cold reader**, unless the size shows 10 or fewer requirements (then skip to d). Use `subagent_type: "forge:build-reader"`, or pass the full content of `${CLAUDE_PLUGIN_ROOT}/agents/build-reader.md` as the prompt. Give it the spec path, the project root and the session directory, and nothing from the interview: no summary, no hints about what to look for. Pass no `model` parameter; its frontmatter decides. It writes `{SESSION_DIR}/cold-read.json`.
 
@@ -198,13 +200,13 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
       - `forced_sequence`: ask whether the order is required. Quote the text, name the requirements it binds, and say what it costs: a builder takes a total order to mean the work cannot be split or run in parallel, so the spec is built by one builder however large it is. Options: keep the order as written | keep only the dependencies that are real (you list them) | remove it.
       - **Size.** Ask about splitting the spec when the new-code measure is more than twice the budget (`new_times_budget` above 2 in `spec-size.json`, about 150 requirements), or when the spec is over budget and the user has just kept a forced sequence. Offer: split into several specs (propose the groups: user stories that share no files and do not depend on each other), which finalizes the first group in this run and lists the rest for later runs | keep one spec.
 
-      Append every question and answer to `transcript.md` under the usual Q-NNN / A-NNN rules, so the requirements that change have an answer to cite. Every question and default written here follows interview rule 4 (b) and (c): one decision per sentence, and each one looked up in `decisions.md` before it is sent. A cold-read default is as likely to collide with an interview answer as with the spec.
+      Record every question and answer with `forge answer`, so the requirements that change have an answer to cite. Every question and default written here follows interview rule 4 (b) and (c): one decision per sentence, and each one looked up with `forge ledger` before it is sent. A cold-read default is as likely to collide with an interview answer as with the spec.
 
    e. **Regenerate the spec** (steps 1 to 4) when any answer changed it. If the first pass had a `conflict` or `code_mismatch` finding, run the cold reader once more on the new draft, and handle its findings the same way. Never run it a third time: list whatever is still open in your closing message under "Known open points", so the user starts the build knowing them.
 
    Skip 4.2 only for a spec with `spec_format_version` below v2.1, which also skips R3.5.
 
-4.5. **Run the R3.5 spec-review gate (PROBE-01 — `spec_format_version: v2.1`+ only)**, as PHASE R3.5 in the setup script's prompt describes: spawn the spec-reviewer, validate its `spec-review.json`, and on a block return to R2. The one thing decided here is the model for the spawn.
+4.5. **Run the R3.5 spec-review gate (PROBE-01 — `spec_format_version: v2.1`+ only)**, as PHASE R3.5 in the setup script's prompt describes: ask `forge review-brief` for the mode, spawn the spec-reviewer, check its `spec-review.json` with `forge review`, and on a block return to R2. The one thing decided here is the model for the spawn.
 
    **Model for this spawn — forge's `model` user config option.** The configured value is substituted between the arrows on the line below. Read what is actually sitting between them, then follow whichever of the three cases matches. The arrows are delimiters only and are never part of the value.
 
@@ -223,13 +225,14 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
    **Record the spawn.** Before spawning, state the resolved outcome in your response — `spawning spec-reviewer with model=<value>` when you are passing one, or `spawning spec-reviewer with no model parameter (option unset)` when you are not. Forge ships no MCP server and so writes no spawn log; this line is the record of which model the agent was asked to run on.
 
 
-5. **Run the gate in code:** `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py <spec.md> <transcript.md> --seal`, as PHASE R4 describes. Fix every failure it prints and run it again until it exits 0. Its exit code is the result; your own check is not. On a pass, `--seal` writes a `sealed_by:` line into the spec's frontmatter: a hash of the spec as validated, which trowel checks before it builds. **Do not edit `spec.md` after this step**; any edit breaks the seal, and the fix is to run this step again.
+5. **Run the gate in code:** `forge validate --seal`, as PHASE R4 describes. Fix every failure it lists and run it again until it prints `ok` true. That line is the result; your own check is not. On a pass, `--seal` writes a `sealed_by:` line into the spec's frontmatter: a hash of the spec as validated, which trowel checks before it builds. **Do not edit `spec.md` after this step**; any edit breaks the seal, and the fix is to run this step again.
 6. Write the JSON spec (format in the setup script's prompt). For a MIGRATION, include `source_inventory` and `destination_naming_rule` in both the spec and the JSON.
 7. Write the progress file with one line per user story marked [PENDING].
 8. Delete the state file.
 9. Do NOT delete `transcript.md` — it remains the working artifact, and `/forge:resume` needs it.
-9.5. **Write the build handoff.** Run `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/build-handoff.py <spec.md> --root <project root> --size-json {SESSION_DIR}/spec-size.json --out {SESSION_DIR}/handoff.md`. It works out the `/trowel:build` and `/foundry:start` commands for this spec, with their flags, from the spec's size and from the earlier trowel and foundry runs in this repository, so the user can paste one into a new session. Show its output to the user as the last thing before the promise, command blocks unchanged. You may correct a flag only from something the user said in this interview (the URL the app runs at, a cap they asked for), and say which answer it came from; add nothing else.
-10. Output `<promise>SPEC FORGED</promise>`. It is unreachable until R3.5 has passed and `validate-spec.py` has exited 0.
+9.4. **Write the run's report.** Run `forge report`. It writes `{SESSION_DIR}/report.md` from what the commands recorded: where the time went by phase, how many questions were asked and how many came after the spec was written, what the reviewer found in each round, and how many earlier answers were replaced. Show the user its `summary` in one line and the path.
+9.5. **Write the build handoff.** Run `forge handoff`. It prints the handoff as `text` and writes `{SESSION_DIR}/handoff.md`. It works out the `/trowel:build` and `/foundry:start` commands for this spec, with their flags, from the spec's size and from the earlier trowel and foundry runs in this repository, so the user can paste one into a new session. Show `text` to the user as the last thing before the promise, command blocks unchanged. You may correct a flag only from something the user said in this interview (the URL the app runs at, a cap they asked for), and say which answer it came from; add nothing else.
+10. Output `<promise>SPEC FORGED</promise>`. It is unreachable until R3.5 has passed and `forge validate` has printed `ok` true.
 11. STOP. The handoff is the only next step you give: do not offer to implement, start a build, change code or run further commands. The spec is the deliverable; a builder builds it.
 
 ## REQUIREMENT CLASSIFICATION

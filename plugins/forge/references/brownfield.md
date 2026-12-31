@@ -86,7 +86,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 
       - **`abort`** → stop R2, delete no state, let the user `/forge:resume` later.
 
-   e. Append the Q and A verbatim to `transcript.md` using the A-NNN / Q-NNN convention.
+   e. Record the Q and A verbatim with `forge answer` (interview rule 8), which writes them to `transcript.md` in the A-NNN / Q-NNN convention.
 
    f. Record the confirmed entrypoint to `state.md`:
       ```yaml
@@ -128,7 +128,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
    - `reject` → drop the hop. Later hops that depended on it need re-sketching. Tell the user which downstream hops are affected and re-sketch those branches starting from the nearest surviving upstream.
    - `why?` → answer with the reasoning: what upstream produces, what downstream needs, why this middle node is necessary. Then re-ask.
 
-7. **Transcript discipline.** After each `AskUserQuestion` returns, append the Q + answer verbatim to `{session_dir}/transcript.md` using the existing Forge A-NNN / Q-NNN convention. Never paraphrase; never batch.
+7. **Transcript discipline.** After each `AskUserQuestion` returns, record the Q + answer verbatim with `forge answer` (interview rule 8), which writes `{session_dir}/transcript.md` in the existing Forge A-NNN / Q-NNN convention. Never paraphrase; never batch.
 
 8. **Pattern-description honesty.** When a hop proposal says "Pattern to mirror: <node>", `Read` the sibling node's anchor file region BEFORE proposing, and include the real code excerpt — not a paraphrase of the flow graph's description. If the graph's description disagrees with what you see in code, trust the code, update the proposal, and flag a graph-quality concern in `concerns.md` for later flow-mapper improvement.
 
@@ -151,7 +151,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 **If you cannot reach the user** (e.g., non-interactive runtime — `claude --print` with no stdin, CI pipeline, stdin redirected from nowhere): abort R2 with an explicit error rather than making forced decisions. V3 brownfield requires interactivity. The error message should tell the user to re-run in an interactive session OR to run without `--brownfield`.
 
 **V2-specific R2 rules that still apply in brownfield:**
-- VERBATIM TRANSCRIPT: every question and answer goes to `transcript.md`. Format continues A-NNN / Q-NNN.
+- VERBATIM TRANSCRIPT: every question and answer goes to `transcript.md` through `forge answer`. Format continues A-NNN / Q-NNN.
 - ARCHITECTURAL PLACEMENT DETECTION: when the user's answer describes where code lives (not just what it does), tag the A-NNN with `[ARCH_INVARIANT]`. These become `## Global Invariants` entries in the compatibility spec.md emitted in R3. (Flow-delta's grounding makes placement rules LESS critical than in V2 — since every new node has a declared file — but they still help.)
 - spec_type classification: still record as GREENFIELD | MIGRATION | BUG_FIX | REFACTOR in `state.md`. Brownfield-mode is orthogonal to spec_type — a brownfield run can still be a MIGRATION.
 - MIGRATION duties (the setup script's prompt, "IF spec_type IS MIGRATION"): source inventory and destination naming rule still required for MIGRATION spec_type. Flow-delta carries coverage_list on each packet for the same purpose.
@@ -177,7 +177,7 @@ When the user says "done" / "finalize" in brownfield:
    - `## Appendix: Interview Transcript`: verbatim transcript.md (same as V2).
 3. Write both `spec.md` and `flow-delta.json` to the session output directory.
 4. Write the JSON spec with a new top-level field `flow_delta_path` pointing to `flow-delta.json`. Foundry will use this to detect V3 mode.
-5. Run the deterministic gate: `python3 ${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py <spec.md> <transcript.md>` — if the script reports failures specific to V3 idioms it doesn't understand yet, log them to `concerns.md` and proceed (V3-aware validator is future work).
+5. Run the deterministic gate: `forge validate --seal` — if the script reports failures specific to V3 idioms it doesn't understand yet, log them to `concerns.md` and proceed (V3-aware validator is future work).
 6. Delete `state.md`.
 7. Preserve `transcript.md` and `flow-delta.json` — both are authoritative.
 8. Output `<promise>SPEC FORGED</promise>`.

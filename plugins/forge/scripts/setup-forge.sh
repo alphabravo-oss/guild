@@ -164,6 +164,7 @@ TRANSCRIPT_PATH="$OUTPUT_DIR/$FEATURE_SLUG/transcript.md"
 SURVEY_DIR="$OUTPUT_DIR/$FEATURE_SLUG/survey"
 REALITY_PATH="$OUTPUT_DIR/$FEATURE_SLUG/reality.md"
 TIMESTAMP=$(date +%Y-%m-%d)
+FORGE_CMD="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge"
 
 # Create survey directory
 mkdir -p "$SURVEY_DIR"
@@ -541,7 +542,11 @@ Six core categories + OTHER escape hatch:
    - FRAMEWORK_VERSION: research findings naming specific library versions
    - SECURITY: auth middleware, encryption setup, compliance docs
    - NETWORK: CDN refs, edge deployment, offline-storage patterns
-3. For each AUTO-DISCOVERED category, emit a synthetic transcript entry:
+3. For each AUTO-DISCOVERED category, record a synthetic transcript entry
+   with `forge answer` (R2 rule 8), giving `"auto": true`, the tag in
+   `"tags"`, the short label in `"label"`, the fact with its
+   `[from <source-file>]` in `"answer"`, and the fact as one `"settles"`
+   entry. The command writes it as:
    ```
    ## A-AUTO-NNN [IMPLICIT_FACT:CATEGORY] (auto-discovered short label)
    <verbatim or near-verbatim restatement> [from <source-file>]
@@ -554,8 +559,8 @@ Six core categories + OTHER escape hatch:
    - Spec-domain-rephrased ("for adding a workloads page, ask about k8s
      API version specifically, not generic 'deployment target'")
 5. Ask the gap-fill questions via AskUserQuestion, ONE per gap, sequentially.
-   Append each Q+A verbatim to transcript.md immediately, tagging the A-NNN
-   with the relevant [IMPLICIT_FACT:CATEGORY].
+   Record each Q+A verbatim with `forge answer` (R2 rule 8) immediately,
+   with the relevant [IMPLICIT_FACT:CATEGORY] in `"tags"`.
 6. If user answers "none/N-A/declines", STILL append a tagged A-NNN with
    body "User declined to specify [IMPLICIT_FACT:CATEGORY]" — explicit
    declines are load-bearing for INTENT-01.
@@ -588,8 +593,9 @@ as one batched AskUserQuestion at the start of R2.
    DEPLOYMENT, SCALE, RUNTIME, FRAMEWORK_VERSION, SECURITY, NETWORK.
 2. Phrase each as a brief plain-language prompt. The user can answer "skip"
    or "N-A" for any.
-3. After the user responds, append SIX A-NNN entries to transcript.md, each
-   tagged with the relevant [IMPLICIT_FACT:CATEGORY]. Bodies are the user's
+3. After the user responds, record SIX A-NNN entries with `forge answer`
+   (R2 rule 8; the first carries the question, the rest repeat it), each
+   tagged with the relevant [IMPLICIT_FACT:CATEGORY] in `"tags"`. Bodies are the user's
    verbatim answer (or "User declined to specify [IMPLICIT_FACT:CATEGORY]"
    for skipped categories).
 4. Then proceed to PHASE R2 INTERVIEW with normal free-form questions.
@@ -692,14 +698,13 @@ The number of questions is not a measure of quality. In 11 recorded interviews f
 
 **A default never changes an earlier answer.** Neither does the small print of an option. In recorded runs the user's own picks almost never collided; what collided was text forge wrote: one default against another, a default against a clause inside an option picked earlier, and a repair question's option against a default. The user accepts a block on trust and reads an option for the one decision it is about, so every other word you put in front of them is yours to get right. Three things, done as each question is written, keep the answers consistent as they come.
 
-**(a) Keep a ledger of what is settled.** `decisions.md`, beside `transcript.md`, has one line per settled point. After every answer, before you write the next question, add a line for each thing the answer settled: each accepted default, and each clause of a picked option, gets its own line.
+**(a) Code keeps a ledger of what is settled.** `decisions.md`, beside `transcript.md`, has one line per settled point. You never edit it: `forge answer` (rule 8) writes it from the `"settles"` list you give with each answer, and refuses an answer that settles nothing without saying why. Give one entry for each accepted default (with its number as `"n"`) and one for each clause of a picked option:
 
 ```
-- image builder: tier — always the shared tier, whatever the pool's `tier` — A-016 #11
-- pool node: created from — the snapshot the pool's `image` names — A-014 #2
+"settles": [{"n": 11, "thing": "image builder", "aspect": "tier", "holds": "always the shared tier, whatever the pool's `tier`"}]
 ```
 
-The form is `- thing: aspect — what holds, in the answer's words — A-NNN` (`#n` for a default's number in its block). Name the thing as narrowly as the answer does. When an answer replaces an earlier one, rewrite the earlier line; the ledger holds only what holds now. Start it with the context file's rules and the A-AUTO facts.
+which becomes the line `- image builder: tier — always the shared tier, whatever the pool's `tier` — A-016.11`. Name the thing as narrowly as the answer does, and use the same name for the same thing every time: the lookup in (c) matches on it. When an answer replaces an earlier one, its `"replaces"` entry names the ledger line it retires and the command removes it; the ledger holds only what holds now. The context file's rules and the A-AUTO facts go in the same way, as they are recorded.
 
 **(b) Write every sentence the user can accept so that it cannot collide.** This covers a default, an option's description, and the options of a cold-read or reviewer question.
 - **One decision per sentence.** A default settles one point. An option's description states the choice the question is about and nothing else: no rider about another topic ("image builders are always shared" inside a question about spot handling), no promise about the rest of the system ("boat.dev behaviour otherwise unchanged").
@@ -707,28 +712,28 @@ The form is `- thing: aspect — what holds, in the answer's words — A-NNN` (`
 - **Do not restate what another answer settled.** Refer to it ("the runbook checks of A-017"), never repeat its number, list or names ("the five checks"): a restatement is a second copy that goes stale when the first changes.
 - **Name what the sentence covers.** Write "every pool node", not "every machine", when builders are also machines. Before you write `every`, `all`, `any`, `only`, `never`, `always`, `unchanged` or `not edited`, list the members of the class from the code and the ledger and check the sentence holds for each one; if it does not hold for one, name the ones it covers.
 
-**(c) Look each sentence up in the ledger before you send it.** For every thing a new default or option touches, find its ledger lines, and add the block's own defaults to the comparison as you go, in order. Then:
+**(c) Look each sentence up in the ledger before you send it.** For every thing a new default or option touches, run `forge ledger --thing "<thing>"` (several `--thing` in one call) and read the lines it prints; add the block's own defaults to the comparison as you go, in order. `forge answer` also prints, as `same_thing`, the earlier lines about whatever an answer just settled: read them every time, because that is the last point a collision costs one question. Then:
 - the ledger says nothing about it, or says the same: send it.
 - the ledger says otherwise (the new sentence reverses, narrows, widens or adds an exception to a line): it is not a default. Take it out of the block and ask it by itself, quoting the earlier words, naming their A-NNN, and offering both ways: the earlier answer holds, or the new one replaces it. When it is one option of an individual question, say in the question which earlier words that option would replace.
 - two defaults in the same block touch the same thing differently: settle it before the block goes out, by rewording both to name what each covers, or by asking.
 
 A question you write to repair a conflict goes through (b) and (c) like any other: its options are new sentences and can collide with the ledger too.
 
-**Record every replacement.** When any answer changes an earlier one, add one line per changed sentence directly under the new answer in `transcript.md`:
+**Record every replacement.** When any answer changes an earlier one, give one `"replaces"` entry per changed sentence with that answer (rule 8): the earlier answer's ID, the exact earlier words (a whole sentence or clause of at least four words), and the ledger line they retire. The command checks the words are in that answer or in what it accepted, refuses them otherwise, and writes under the new answer:
 
 ```
-**Replaces:** A-009 — "the exact earlier words, a whole sentence or clause of at least four words"
+**Replaces:** A-009 — "the exact earlier words"
 ```
 
-The quoted words must be in A-009 or in what A-009 accepted. From then on they are not a decision: no requirement quotes them, and the validator fails a spec whose body still contains them.
+From then on those words are not a decision: no requirement quotes them, and the validator fails a spec whose body still contains them.
 
 A decision the code settles completely is neither pile: it is a fact, it goes in Technical Design with a survey citation, and you do not ask about it.
 
-Follow up when an answer is vague. When a later answer changes an earlier one, say so to the user in the question and record it with a `**Replaces:**` line. Depth comes from the individual questions being the hard ones.
+Follow up when an answer is vague. When a later answer changes an earlier one, say so to the user in the question and record it with a `"replaces"` entry. Depth comes from the individual questions being the hard ones.
 
 #### 5. FINISH WHEN THE DECISIONS ARE MADE; THE USER SAYS WHEN TO FINALIZE
 
-Keep going while there are decisions in either pile. When both are empty, read `decisions.md` top to bottom before you ask to finalize: two lines about the same thing that cannot both hold, or an answer a later one changed with no `**Replaces:**` line, is a conflict rule 4 let through. Ask the user about each one individually (which holds), record the replacement, and fix the ledger. Do not tell the user you found no conflicts unless you made this pass. Then say so and ask once, via AskUserQuestion, whether to finalize, with options to finalize, to go deeper on a topic the user names, or to add something. Do not invent further questions to lengthen the interview, and never finalize without the user's word ("done", "finalize", "finished", or that option).
+Keep going while there are decisions in either pile. When both are empty, run `forge ledger` and read every line before you ask to finalize: two lines about the same thing that cannot both hold, or an answer a later one changed with no `**Replaces:**` line, is a conflict rule 4 let through. Ask the user about each one individually (which holds), record the replacement, and fix the ledger. Do not tell the user you found no conflicts unless you made this pass. Then say so and ask once, via AskUserQuestion, whether to finalize, with options to finalize, to go deeper on a topic the user names, or to add something. Do not invent further questions to lengthen the interview, and never finalize without the user's word ("done", "finalize", "finished", or that option).
 
 #### 6. MAINTAIN RUNNING DRAFT
 After every 2-3 questions, update the draft spec file with accumulated information using the Write tool. This ensures nothing is lost if the session is interrupted.
@@ -740,24 +745,36 @@ Base your next question on previous answers. If the user mentions something inte
 
 **Every question you ask and every answer the user gives MUST be appended verbatim to `transcript.md` with stable IDs. This is non-negotiable. The transcript IS the spec — the structured spec.md is an index over it.**
 
-**Procedure for every Q/A exchange:**
+**Procedure for every Q/A exchange.** `forge answer` is the only way an exchange reaches `transcript.md`; never Write or Edit that file yourself. `forge <command>` here and everywhere below means the Forge command line in SESSION INFORMATION.
 
-1. Before calling AskUserQuestion, decide the next Q-ID (Q-001, Q-002, ...). IDs are monotonic across the whole interview.
-2. Call AskUserQuestion.
-3. When the user answers, immediately Write/Edit `transcript.md` to append:
+1. Call AskUserQuestion.
+2. When the user answers, Write `answer.json` in the session directory:
+   ```json
+   {
+     "question": "the exact text of the question, verbatim; for a block of defaults, the numbered defaults in full",
+     "options": [{"label": "...", "description": "exactly as passed to AskUserQuestion"}],
+     "answer": "the user's answer VERBATIM: the label AskUserQuestion returned plus any note they added, or their exact freeform words",
+     "tags": ["ARCH_INVARIANT"],
+     "label": "optional short descriptor",
+     "replaces": [{"id": "A-009", "words": "the exact earlier words", "line": "A-009.2"}],
+     "settles": [{"n": 3, "thing": "...", "aspect": "...", "holds": "..."}]
+   }
+   ```
+   `tags`, `label` and `replaces` are optional. `settles` is rule 4 (a); when the answer settled nothing (the user asked a question back, or chose `Change some`), give `"nothing_settled": "<why>"` in its place. In `replaces`, `line` is the ledger line the words retire, or `"keep"` when none does.
+3. Run `forge answer`. It prints one JSON line. `ok` false: nothing was written; fix what `error` names and run it again. `ok` true: it numbered the exchange (`q`, `a`), appended it to `transcript.md` in the form below, and updated `decisions.md`. Read `same_thing` when it is there (rule 4 (c)).
    ```
    ## Q-NNN
-   **Question:** {exact text of the question you asked, verbatim; for a block of defaults, the numbered defaults in full}
+   **Question:** {the question}
    **Options presented:**
-   - {label} — {description, exactly as passed to AskUserQuestion}
    - {label} — {description}
 
-   ## A-NNN
-   {the user's answer VERBATIM — if they selected an option, paste its label exactly as AskUserQuestion returned it, plus any note they added (the description stays in the Q-NNN block above); if they typed freeform, paste their exact words without rewording, rephrasing, or "cleaning up"}
+   ## A-NNN [TAG] (label)
+   {the answer}
+   **Replaces:** A-009 — "the exact earlier words"
    ```
 4. Only then ask the next question.
 
-Write the options one per line in the `- label — description` form shown. AskUserQuestion returns only the label the user picked, so the option's description, or the question's own text for a block of defaults, is where the decision is written down. The validator pairs Q-NNN with A-NNN by number and lets a Locked requirement quote the picked option or the accepted question; it cannot do that when the options are on one line or the descriptions are left out.
+AskUserQuestion returns only the label the user picked, so the option's description, or the question's own text for a block of defaults, is where the decision is written down. A Locked requirement may quote the picked option or the accepted question.
 
 **ID FORMAT — STRICT:**
 
@@ -907,7 +924,7 @@ Pick the most relevant:
 3. Detect domains and red flags from the feature name + context
 4. Sort the open decisions into the two piles of rule 4
 5. Ask the first individual question using AskUserQuestion, written and looked up as rule 4 (b) and (c) say
-6. After user responds, append to the transcript, add the answer's lines to `decisions.md`, and update the draft if there is enough for a section
+6. After user responds, record the exchange with `forge answer` (rule 8), read what it prints, and update the draft if there is enough for a section
 7. Ask the next individual question, or present a block of defaults when a topic's questions are done
 8. When both piles are empty, ask whether to finalize; repeat from 4 if the user adds something
 9. When the user says "done" or "finalize", proceed to PHASE R3
@@ -1395,45 +1412,46 @@ Runs after the draft spec is written and the cold read is done (FINALIZATION
 SEQUENCE steps 4 and 4.2) and before the R4 gate (step 5). Only for
 `spec_format_version: v2.1`+ specs; a v2.0 spec skips it.
 
-1. **Spawn the spec-reviewer agent** (`plugins/forge/agents/spec-reviewer.md`,
-   `id: PROBE-01`) via the Agent tool. It carries its own rubric, read order,
-   flag budget and output schema; do not restate them to it. This prompt names
-   no model for the spawn: resolve it as FINALIZATION SEQUENCE step 4.5 of
-   `plan.md` says. The agent writes `{SESSION_DIR}/spec-review.json`.
+1. **Ask code what kind of review this is:** `forge review-brief`. It prints
+   `mode`: `full` for the first review of a spec, `recheck` after a round
+   that blocked. For a re-check it writes `review-brief.json` (the last
+   round's flags, the answers given since, and a diff of the spec since that
+   round).
 
-2. **Run the validator:**
-   ```bash
-   python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate_spec_review.py" \
-     <SESSION_DIR>/spec-review.json <TRANSCRIPT_PATH>
-   ```
-   - **Exit 0 and `verdict == "pass"`**: R3.5 passes. Go on to step 5. R4 is an
-     independent gate and may still fail.
-   - **Exit 0 and `verdict == "block"`**: the reviewer found contradictions
-     between the spec and the transcript. See step 3.
-   - **Exit 1**: the validator rejected the file (schema, citation, budget, or
-     `reviewer_order_violation`). Read the printed `FAIL:` lines, fix the
-     `spec-review.json` (or re-spawn the reviewer if its output was malformed),
-     and run the validator again.
-   - **Exit 2**: wrong arguments. Fix the invocation.
+2. **Spawn the spec-reviewer agent** (`plugins/forge/agents/spec-reviewer.md`,
+   `id: PROBE-01`) via the Agent tool. Give it the session directory and the
+   mode, and for a re-check the path of `review-brief.json`. It carries its
+   own rubric, read order and output schema; do not restate them to it. This
+   prompt names no model for the spawn: resolve it as FINALIZATION SEQUENCE
+   step 4.5 of `plan.md` says. The agent writes
+   `{SESSION_DIR}/spec-review.json`.
 
-3. **On block, the user resolves; you do not.** Print each flag's `ambiguity`
+3. **Run `forge review`.** It checks the file, numbers the round, keeps a
+   copy as `spec-review-N.json`, and prints one JSON line.
+   - **`ok` true and `verdict` "pass"**: R3.5 passes. Go on to step 5. R4 is
+     an independent gate and may still fail.
+   - **`ok` true and `verdict` "block"**: `flags` holds every contradiction
+     the reviewer found. See step 4.
+   - **`ok` false**: the file was refused (schema, citation, or
+     `reviewer_order_violation`). Read `failures`, spawn the reviewer again
+     if its output was malformed, and run `forge review` again.
+
+4. **On block, the user resolves; you do not.** Print each flag's `ambiguity`
    text, return to R2 INTERVIEW and ask the user about each flag via
-   AskUserQuestion (answers are appended to `transcript.md` as new A-NNN
-   entries under the usual rules), regenerate the spec from the whole
-   transcript, and run R3.5 again. Repeat until the verdict is "pass".
+   AskUserQuestion, recording every answer with `forge answer`. Ask about all
+   of them before you touch the spec, then regenerate the spec from the whole
+   transcript once, and run R3.5 again from step 1: the next review is a
+   re-check, which judges the flags of this round and what changed since,
+   not the whole spec again. Repeat until the verdict is "pass".
 
    The question for a flag is written under R2 rule 4 like any other: its
-   options are looked up in `decisions.md` before they are sent, so a repair
-   does not collide with an answer the flag did not mention. Each answer that
-   settles a flag gets a `**Replaces:**` line for the words it retires, the
-   ledger line is rewritten, and the regenerated spec no longer contains
-   those words. The reviewer reports at most five flags, so a block means
-   there may be more of the same kind: before you run it again, read
-   `decisions.md` top to bottom (R2 rule 5) and ask about everything it
-   shows in the same round.
+   options are looked up with `forge ledger` before they are sent, so a
+   repair does not collide with an answer the flag did not mention. Each
+   answer that settles a flag carries a `"replaces"` entry for the words it
+   retires, and the regenerated spec no longer contains those words.
 
 `<promise>SPEC FORGED</promise>` is unreachable until R3.5 has passed and
-`validate-spec.py` has exited 0.
+`forge validate` has printed `ok` true.
 
 SPEC_REVIEW_PROMPT_EOF
 
@@ -1455,15 +1473,16 @@ These are judgement calls the validator does not make. Fix what you find in the 
 
 ### The Verbatim-Fidelity Gate (hard stop, in code)
 
-`validate-spec.py` is the gate and its exit code is the result. Do not self-check in its place, and do not predict its findings: run it.
+`forge validate` is the gate and the line it prints is the result. Do not self-check in its place, and do not predict its findings: run it.
 
 ```bash
-python3 "${CLAUDE_PLUGIN_ROOT}/scripts/validate-spec.py" <spec_path> <transcript_path>
+forge validate --seal
 ```
 
-- **Exit 0**: the gate passed. Proceed to finalization.
-- **Exit 1**: it printed a numbered list of failures, each with the item, the reason and the fix. Fix every one, run it again, and repeat until it exits 0.
-- **Exit 2**: wrong arguments. Fix the invocation.
+It runs `validate-spec.py` on the session's spec and transcript and prints one JSON line.
+
+- **`ok` true**: the gate passed and the spec is sealed. Proceed to finalization.
+- **`ok` false**: `failures` lists each one with the item, the reason and the fix. Fix every one, run it again, and repeat until `ok` is true.
 
 It checks, in code: the transcript's depth; the required sections and typed tables; that every Locked item carries a quote of what the cited answer said or accepted, and that the quote states the decision; that every bullet and row in the cited sections has a citation; that every citation resolves to a real answer and none points at a question; that no requirement rests on a survey file alone; that every answer is cited somewhere; and that the appendix holds the whole transcript.
 
@@ -1474,7 +1493,7 @@ How to fix a failure, by kind:
 - **An answer is unused** (`UNCITED_ANSWERS`): cite it where it applies (Informational is a fine home for context), or it was dropped by mistake.
 - **A typed table is missing or malformed**: follow the message; an empty table uses the sentinel row.
 
-Never finalize with a failure outstanding, and never output `<promise>SPEC FORGED</promise>` before exit 0. Making this blocking is what keeps Claude's wording from being passed downstream as the user's.
+Never finalize with a failure outstanding, and never output `<promise>SPEC FORGED</promise>` before it prints `ok` true. Making this blocking is what keeps Claude's wording from being passed downstream as the user's.
 
 VALIDATE_PROMPT_EOF
 
@@ -1541,7 +1560,9 @@ cat >> "$PROMPT_FILE" << SESSION_EOF
 - **Feature:** $FEATURE_NAME
 - **Feature Slug:** $FEATURE_SLUG
 - **Draft File:** $DRAFT_PATH (update this every 2-3 questions)
-- **Transcript File:** $TRANSCRIPT_PATH (append every Q/A verbatim, immediately after each answer — see R2 rule #8)
+- **Forge command:** \`$FORGE_CMD --dir $OUTPUT_DIR/$FEATURE_SLUG <command>\` — where a phase says \`forge <command>\`, run this. Every command prints one JSON line; read \`ok\` in it.
+- **Transcript File:** $TRANSCRIPT_PATH (written only by \`forge answer\`, immediately after each answer — see R2 rule #8)
+- **Decision Ledger:** $OUTPUT_DIR/$FEATURE_SLUG/decisions.md (written by \`forge answer\`; read with \`forge ledger\`)
 - **Final Spec:** $SPEC_PATH (write here when user says done)
 - **JSON Spec:** $JSON_PATH (write here when user says done)
 - **Progress:** $PROGRESS_PATH (write here when user says done)
@@ -1741,7 +1762,7 @@ DRAFT_EOF
 cat > "$TRANSCRIPT_PATH" << TRANSCRIPT_EOF
 # Interview Transcript: $FEATURE_NAME
 
-*Verbatim Q/A record. Append every question + answer immediately after AskUserQuestion returns. See R2 rule #8.*
+*Verbatim Q/A record, written by \`forge answer\` immediately after AskUserQuestion returns. See R2 rule #8.*
 *Started: $TIMESTAMP*
 
 ---
@@ -1752,7 +1773,7 @@ TRANSCRIPT_EOF
 cat > "$(dirname "$TRANSCRIPT_PATH")/decisions.md" << DECISIONS_EOF
 # Decisions settled so far: $FEATURE_NAME
 
-*One line per settled point: \`- thing: aspect — what holds, in the answer's words — A-NNN\`. Add lines after every answer; rewrite a line when a later answer replaces it. Look every new default and option up here before it is sent. See R2 rule 4.*
+*One line per settled point: \`- thing: aspect — what holds, in the answer's words — A-NNN.k\`. Written by \`forge answer\` from each answer's "settles"; do not edit by hand. Look every new default and option up here (\`forge ledger --thing\`) before it is sent. See R2 rule 4.*
 
 DECISIONS_EOF
 

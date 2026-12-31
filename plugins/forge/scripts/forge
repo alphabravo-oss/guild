@@ -1,0 +1,3 @@
+#!/bin/bash
+# forge's code steps. Usage: forge [--root DIR] <command> [args]; see forge.py.
+exec python3 "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/forge.py" "$@"
