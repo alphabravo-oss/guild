@@ -11,7 +11,7 @@ disable-model-invocation: "true"
 "${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" init $ARGUMENTS
 ```
 
-The command above printed one JSON line. If `ok` is false, show `stop` and end here. Otherwise **Read the file it names as `read` in full, now**: it is the setup script's prompt for this session, and `dir` is the session directory.
+The command above printed one JSON line. If `ok` is false, show `stop` and end here. Otherwise **Read the file it names as `read` in full, now**: it is the session prompt for this session, and `dir` is the session directory.
 
 You are now conducting a codebase-aware specification interview. Follow that prompt exactly.
 
@@ -19,7 +19,7 @@ You are now conducting a codebase-aware specification interview. Follow that pro
 
 ## RUN PLAN (R-pre)
 
-Before R0, decide which steps this run needs. There is no single mode to pick. Each step below is switched on or off by what a first look at the request and the code shows, and the result is the **run plan**. Where the run plan and the setup script's text disagree about whether a step runs, how many agents it uses, or what it covers, the run plan wins.
+Before R0, decide which steps this run needs. There is no single mode to pick. Each step below is switched on or off by what a first look at the request and the code shows, and the result is the **run plan**. Where the run plan and the session prompt's text disagree about whether a step runs, how many agents it uses, or what it covers, the run plan wins.
 
 **Why steps and not modes.** The old modes (`standard`, `greenfield`, `cosmetic`) ran the same pipeline and differed by one switch, and they were picked from the wrong evidence: a count of every source file in the repository, with 20 as the line. A new service inside a large monorepo was never treated as new, a 15-file repository with real code lost its request trace, and a one-line copy change paid for a full survey and a research pass. "Greenfield" was also both a mode and a `spec_type`, which mean different things.
 
@@ -45,7 +45,7 @@ Keep it to a few minutes. Its only job is to make the five decisions below.
 |---|---|---|
 | **Survey (R0)** | The target holds code. Scope every survey agent to the target directories, not the repository. More than 20 source files in the target: the 4 Explore agents. 20 or fewer: one Explore agent that writes all four survey files. | The target is a new directory in an existing repository: one Explore agent reads the nearest sibling (the closest existing service, package or page of the same kind) for the conventions the new code must follow, and writes `survey/architecture.md` only. The repository is empty: skip R0, as `--no-survey` does. |
 | **Request trace (R0)** | At least one name from the request has a hit in the code, so the request changes or builds on something that exists. See SURVEY RULES → Request trace. | Nothing the request names exists yet, or the change is text only (copy, docs, a styling value, a version bump with no API change). |
-| **Research (R1.5)** | The request adds a dependency the manifests do not declare, upgrades one, or relies on an external API, a protocol, or library behaviour that differs between versions. Research those claims and nothing else. | Skip R1.5, and write one line under `## Research Findings` in `reality.md` saying it was skipped and why. This replaces the setup script's rule that R1.5 always runs with at least one researcher. |
+| **Research (R1.5)** | The request adds a dependency the manifests do not declare, upgrades one, or relies on an external API, a protocol, or library behaviour that differs between versions. Research those claims and nothing else. | Skip R1.5, and write one line under `## Research Findings` in `reality.md` saying it was skipped and why. This replaces the session prompt's rule that R1.5 always runs with at least one researcher. |
 | **Interview depth (R2)** | Always runs. Start with the request-vs-code mismatches and the decisions the request leaves open, in that order. | When the first look and the survey leave three or fewer open decisions (typical of a text-only change or a narrow bug fix), ask those, confirm scope and acceptance in one question, and offer to finalize. Do not fill rounds with the general question progression. |
 | **Flow delta (V3 brownfield)** | Only when the user passed `--brownfield` or asks for it. Then follow the BROWNFIELD section at the end of this file, which replaces R0 and R2. | Never chosen by the first look. Suggest it only when both hold: the user has said the spec will be built with Foundry, and the request is one flow with one place it attaches to the existing code. |
 
@@ -107,7 +107,7 @@ Record the answer in the transcript and in `state.md` as `unit_plan:`.
 
 ## PHASE EXECUTION ORDER
 
-The setup script's prompt above describes R0 and R1 in full and names a file to read before each later phase (`phases/research.md`, `phases/interview.md`, `phases/spec.md` in the session directory); "the setup script's prompt" below means the prompt and those files together. **Read each file when you reach its phase, before doing anything in it.** This is the order, and what the run plan can switch off.
+The session prompt you just read describes R0 and R1 in full and names a file to read before each later phase (`phases/research.md`, `phases/interview.md`, `phases/spec.md` in the session directory); "the session prompt" below means the prompt and those files together. **Read each file when you reach its phase, before doing anything in it.** This is the order, and what the run plan can switch off.
 
 0. **R-pre: RUN PLAN** — first look at the request and its target code; decides the steps below (see RUN PLAN above).
 1. **R0: SURVEY** — Explore agents map the target directories, and trace the request through them. *Run plan: survey, request trace.*
@@ -139,9 +139,9 @@ During the R-pre first look, before any survey agent is spawned, you MUST classi
 - REFACTOR: "extract", "split", "consolidate", "restructure", "reorganize", "clean up"
 - GREENFIELD: default if none of the above apply
 
-Ask an explicit classification question using AskUserQuestion when two types fit the request (it is one of the reasons the run plan is put to the user). If an interview answer later shows the type was wrong, correct `state.md` and say so. The setup script's R2 text calls classification the "mandatory first step" of the interview; on a run with a run plan it has already happened, so in R2 only confirm it when an answer casts doubt on it.
+Ask an explicit classification question using AskUserQuestion when two types fit the request (it is one of the reasons the run plan is put to the user). If an interview answer later shows the type was wrong, correct `state.md` and say so. The session prompt's R2 text calls classification the "mandatory first step" of the interview; on a run with a run plan it has already happened, so in R2 only confirm it when an answer casts doubt on it.
 
-MIGRATION specs have extra duties in R2 (a full source inventory and a destination naming rule); the setup script's prompt lists them under "IF spec_type IS MIGRATION".
+MIGRATION specs have extra duties in R2 (a full source inventory and a destination naming rule); the session prompt lists them under "IF spec_type IS MIGRATION".
 
 ## SURVEY RULES (R0)
 - The run plan (R-pre) says whether the survey runs, with how many agents, and over which directories. Give every survey agent the target directories as its scope and the spec-type line from the run plan.
@@ -173,7 +173,7 @@ In R1, copy every "Request vs code" finding into `reality.md` under a heading of
 
 ## FINALIZATION — CRITICAL
 
-When the user says "done", "finalize", "finished", or similar. This is the one authoritative copy of the sequence; the setup script's prompt points here.
+When the user says "done", "finalize", "finished", or similar. This is the one authoritative copy of the sequence; the session prompt points here.
 
 **Allowed:** reading any file; writing the spec, the JSON spec and the progress file; Glob and Grep to check references; running `forge` commands; spawning the cold reader and the spec reviewer; AskUserQuestion for what those two raise; deleting the state file.
 
@@ -182,7 +182,7 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
 ### FINALIZATION SEQUENCE:
 1. **Read `transcript.md` in full** — its bytes for the Appendix, its A-NNN index for citations.
 2. Generate the spec body from the PHASE R3 template (`phases/spec.md`; read it now if you have not) — every Locked item quoted and cited; every other bullet cited via `[from A-NNN]` / `[derived from A-NNN]` / `[from survey/...]`.
-2.5. **Synthesize the three typed tables from the transcript** (`## Global Invariants`, `## State Transitions`, `## Contracts`) before writing the body, as spec rules 19 to 22 in the setup script's prompt say: Locked-only `[from A-NNN]` citations, a sentinel row for an empty table, and no row that paraphrases the section's own prose.
+2.5. **Synthesize the three typed tables from the transcript** (`## Global Invariants`, `## State Transitions`, `## Contracts`) before writing the body, as spec rules 19 to 22 in the session prompt say: Locked-only `[from A-NNN]` citations, a sentinel row for an empty table, and no row that paraphrases the section's own prose.
 3. **Append the Appendix.** After `## Codebase References`, add a horizontal rule, the heading `## Appendix: Interview Transcript (EMBEDDED VERBATIM)`, the line `> This is the source of truth. Every citation marker in the spec above resolves to an answer block below.`, and then the full content of `transcript.md`, byte for byte: every Q-NNN and A-NNN block, the file header, no truncation, no summary.
 4. Write the draft spec (body + appendix) to the canonical spec path in one Write call.
 4.2. **Run the R3.4 cold read.** Everyone who wrote this spec sat through the interview, so its gaps are invisible to them. This step finds what a builder, who gets only the spec and the repository, would have to make up, while the user is still here to answer.
@@ -206,7 +206,7 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
 
    Skip 4.2 only for a spec with `spec_format_version` below v2.1, which also skips R3.5.
 
-4.5. **Run the R3.5 spec-review gate (PROBE-01 — `spec_format_version: v2.1`+ only)**, as PHASE R3.5 in the setup script's prompt describes: ask `forge review-brief` for the mode, spawn the spec-reviewer, check its `spec-review.json` with `forge review`, and on a block return to R2. The one thing decided here is the model for the spawn.
+4.5. **Run the R3.5 spec-review gate (PROBE-01 — `spec_format_version: v2.1`+ only)**, as PHASE R3.5 in the session prompt describes: ask `forge review-brief` for the mode, spawn the spec-reviewer, check its `spec-review.json` with `forge review`, and on a block return to R2. The one thing decided here is the model for the spawn.
 
    **Model for this spawn — forge's `model` user config option.** The configured value is substituted between the arrows on the line below. Read what is actually sitting between them, then follow whichever of the three cases matches. The arrows are delimiters only and are never part of the value.
 
@@ -226,7 +226,7 @@ When the user says "done", "finalize", "finished", or similar. This is the one a
 
 
 5. **Run the gate in code:** `forge validate --seal`, as PHASE R4 describes. Fix every failure it lists and run it again until it prints `ok` true. That line is the result; your own check is not. On a pass, `--seal` writes a `sealed_by:` line into the spec's frontmatter: a hash of the spec as validated, which trowel checks before it builds. **Do not edit `spec.md` after this step**; any edit breaks the seal, and the fix is to run this step again.
-6. Write the JSON spec (format in the setup script's prompt). For a MIGRATION, include `source_inventory` and `destination_naming_rule` in both the spec and the JSON.
+6. Write the JSON spec (format in the session prompt). For a MIGRATION, include `source_inventory` and `destination_naming_rule` in both the spec and the JSON.
 7. Write the progress file with one line per user story marked [PENDING].
 8. Delete the state file.
 9. Do NOT delete `transcript.md` — it remains the working artifact, and `/forge:resume` needs it.

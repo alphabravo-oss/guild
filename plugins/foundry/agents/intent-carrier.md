@@ -49,7 +49,7 @@ intra-spec contradictions; you catch transcript-to-casting drop-out.
    answer set lives inside the spec under the
    `## Appendix: Interview Transcript` heading (per the Forge R3
    finalization rule #18, in the spec-prompt heredoc at
-   `plugins/forge/scripts/setup-forge.sh#SPEC_PROMPT_EOF`). The appendix
+   `plugins/forge/prompts/spec.md`). The appendix
    contains every `## A-NNN [tags…]` block (Locked answers) and every
    `## A-AUTO-NNN [CATEGORY]` block (R1.75 IMPLICIT-FACT extraction).
 2. `foundry-archive/{run}/castings/manifest.json` — read

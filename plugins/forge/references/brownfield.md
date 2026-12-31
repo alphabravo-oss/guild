@@ -1,9 +1,9 @@
 # Forge brownfield (V3) pipeline
 
-Read by `/forge:plan` only when the run plan switched the flow delta on (`--brownfield`, or the user asked for it). It replaces R0 and R2 of the standard pipeline and adds to R3 and R4. "V2" below means the standard pipeline in the command and the setup script's prompt.
+Read by `/forge:plan` only when the run plan switched the flow delta on (`--brownfield`, or the user asked for it). It replaces R0 and R2 of the standard pipeline and adds to R3 and R4. "V2" below means the standard pipeline in the command and the session prompt.
 
 
-These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as the command and the setup script's prompt document them.
+These overrides replace specific V2 phases with V3 equivalents. Phases not listed here (R1 SYNTHESIZE, R1.5 RESEARCH, R4 VALIDATE) run as the command and the session prompt document them.
 
 **Why V3 exists, in one line:** end-state-first specs cause downstream teammates to fabricate plausible-sounding middle plumbing backward from the final feature. V3 replaces the end-state spec with a grounded flow graph plus a node-by-node confirmed delta — the attention anchor is the real system, not the imagined endpoint.
 
@@ -154,7 +154,7 @@ The methodology is documented in `${CLAUDE_PLUGIN_ROOT}/agents/flow-interviewer.
 - VERBATIM TRANSCRIPT: every question and answer goes to `transcript.md` through `forge answer`. Format continues A-NNN / Q-NNN.
 - ARCHITECTURAL PLACEMENT DETECTION: when the user's answer describes where code lives (not just what it does), tag the A-NNN with `[ARCH_INVARIANT]`. These become `## Global Invariants` entries in the compatibility spec.md emitted in R3. (Flow-delta's grounding makes placement rules LESS critical than in V2 — since every new node has a declared file — but they still help.)
 - spec_type classification: still record as GREENFIELD | MIGRATION | BUG_FIX | REFACTOR in `state.md`. Brownfield-mode is orthogonal to spec_type — a brownfield run can still be a MIGRATION.
-- MIGRATION duties (the setup script's prompt, "IF spec_type IS MIGRATION"): source inventory and destination naming rule still required for MIGRATION spec_type. Flow-delta carries coverage_list on each packet for the same purpose.
+- MIGRATION duties (the session prompt, "IF spec_type IS MIGRATION"): source inventory and destination naming rule still required for MIGRATION spec_type. Flow-delta carries coverage_list on each packet for the same purpose.
 
 **V2-specific R2 rules that DO NOT apply:**
 - Multi-round adaptive interview: the flow-interviewer's node-by-node loop replaces this.

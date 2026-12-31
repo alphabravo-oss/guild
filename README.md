@@ -470,7 +470,7 @@ flowchart LR
 | **`/forge:amend`** — turns a build report into decisions, a spec update and the next build command | `commands/amend.md` · `amend-brief.py` |
 | **The seal** — `validate-spec.py --seal` stamps the validated spec with a hash; an edit afterwards breaks it and trowel refuses the build | `validate-spec.py` |
 | **`## Manual Steps`** — work no build can do has its own section, and the cold reader flags a requirement that belongs there | spec template · `build-reader` |
-| **Each rule stated once, loaded when needed** — the command's instructions are half the size, and each later phase's rules are read from a file when the run reaches it | `plan.md` · `setup-forge.sh` |
+| **Each rule stated once, loaded when needed** — the command's instructions are half the size, and each later phase's rules are read from a file when the run reaches it | `plan.md` · `prompts/` |
 | **Verification commands carry their directory** (`cd platform && npm run test:ui`) | spec template |
 
 ### forge 4.5 – 4.9 — no mode to pick, fewer questions, a cold read

@@ -134,9 +134,15 @@ def test_review_numbers_rounds_and_the_next_one_is_a_recheck(session):
     assert brief["mode"] == "recheck" and brief["round"] == 2 and brief["new_answers"] == ["A-002"] and brief["previous_flags"] == 7
     b = json.loads(Path(brief["brief"]).read_text())
     assert "+- FR-001: \"defaulting to shared\"" in Path(b["diff"]).read_text()
-    assert _review(root, sdir, [])["round"] == 2
-    assert forge(root, "review-brief", "--dir", sdir)["mode"] == "full"
-    assert sorted(f.name for f in (root / sdir).glob("spec-review-*.json")) == ["spec-review-1.json", "spec-review-2.json"]
+    clean = _review(root, sdir, [])
+    assert clean["round"] == 2 and clean["mode"] == "recheck" and clean["verdict"] == "pass" and clean["passed"] is False
+    assert "not sealed" in forge(root, "validate", "--dir", sdir, "--seal")["stop"]
+    final = forge(root, "review-brief", "--dir", sdir)
+    assert final["mode"] == "full" and final["round"] == 3 and "full pass" in final["why"]
+    done = _review(root, sdir, [])
+    assert done["mode"] == "full" and done["passed"] is True
+    assert "stop" not in forge(root, "validate", "--dir", sdir, "--seal")
+    assert sorted(f.name for f in (root / sdir).glob("spec-review-*.json")) == [f"spec-review-{i}.json" for i in (1, 2, 3)]
 
 
 def test_validate_and_report_print_one_line(session):
@@ -156,7 +162,7 @@ def test_validate_and_report_print_one_line(session):
     rep = forge(root, "report", "--dir", sdir)
     assert rep["ok"] and "3 questions (1 blocks of defaults" in rep["summary"] and "1 answers replaced, 1 of them defaults" in rep["summary"]
     text = Path(rep["report"]).read_text()
-    assert "- Round 1: block, 1 flags (A-001)" in text and "| Interview |" in text
+    assert "- Round 1 (full pass): block, 1 flags (A-001)" in text and "| Interview |" in text
 
 
 def test_a_session_with_no_directory_is_an_error_line(tmp_path):
@@ -170,12 +176,12 @@ def test_help_names_every_command_and_every_flag():
         if cmd != "help":
             assert f"/forge:{cmd}" in text, f"help does not mention /forge:{cmd}"
     hint = re.search(r'^argument-hint: "(.*)"$', (PLUGIN / "commands" / "plan.md").read_text(), re.MULTILINE).group(1)
-    setup = (PLUGIN / "scripts" / "setup-forge.sh").read_text()
+    setup = (PLUGIN / "scripts" / "session.py").read_text()
     flags = set(re.findall(r"--[a-z-]+", hint)) | {"--prompt"}
     for flag in sorted(flags):
         assert flag in text, f"help does not mention {flag}"
-        assert flag in setup, f"{flag} is in the argument hint but setup-forge.sh does not take it"
-    default = re.search(r'^OUTPUT_DIR="([^"]+)"', setup, re.MULTILINE).group(1)
+        assert flag in setup, f"{flag} is in the argument hint but session.py does not take it"
+    default = re.search(r'"output_dir": "([^"]+)"', setup).group(1)
     assert f"default `{default}`" in text
     assert "docs/specs" not in text and "docs/recon" not in text
     assert len(text.splitlines()) < 90, "the help has grown; reasons belong in the README"

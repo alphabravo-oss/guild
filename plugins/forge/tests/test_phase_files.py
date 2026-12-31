@@ -1,4 +1,4 @@
-"""setup-forge.sh prints R0 and R1 and writes the later phases to files it names."""
+"""session.py prints R0 and R1 and writes the later phases to files it names."""
 
 
 def test_later_phases_are_in_files_the_prompt_names(run_setup_forge, tmp_path):

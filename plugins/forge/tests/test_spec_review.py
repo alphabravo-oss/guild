@@ -4,7 +4,7 @@ Mirrors Phase 4 plugins/foundry/mcp-server/tests/test_evidence.py +
 Phase 2 plugins/forge/tests/test_typed_sections.py + Phase 3
 test_versioned_spec_format.py module-isolation discipline. RED until
 Plan 06-02 ships ``validate_spec_review.py``; agent-existence +
-setup-forge R3.5 + plan.md PHASE EXECUTION ORDER tests SKIP until
+session R3.5 + plan.md PHASE EXECUTION ORDER tests SKIP until
 Plan 06-03 lands those artifacts.
 
 Module-level ``pytest.skip(allow_module_level=True)`` short-circuits
@@ -12,7 +12,7 @@ the entire suite when ``validate_spec_review.py`` is absent — keeps
 Plan 06-01's RED baseline noise-free at collection time. Once Plan
 06-02 ships the script, the seven validator-behavior tests turn
 RED-or-GREEN immediately. Once Plan 06-03 ships the agent file +
-setup-forge R3.5 heredoc + plan.md PHASE EXECUTION ORDER entry,
+session R3.5 heredoc + plan.md PHASE EXECUTION ORDER entry,
 the three conditional-skip stubs auto-flip to GREEN with no edit
 to this file.
 
@@ -224,11 +224,11 @@ def test_known_review_keys_is_closed_vocabulary():
 
 
 # ---------------------------------------------------------------------------
-# Plan 06-03 territory — agent file / setup-forge / plan.md (SKIP until 06-03)
+# Plan 06-03 territory — agent file / session prompt / plan.md (SKIP until 06-03)
 # ---------------------------------------------------------------------------
 #
 # Conditional-skip pattern: tests skip when the artifact is missing,
-# assert when it exists. Plan 06-03 ships the agent file + setup-forge
+# assert when it exists. Plan 06-03 ships the agent file + session prompt
 # R3.5 heredoc + plan.md PHASE EXECUTION ORDER entry; tests auto-flip
 # from SKIP to GREEN with zero edits to this module.
 
@@ -260,7 +260,7 @@ def test_spec_reviewer_agent_exists():
 
 
 def test_setup_forge_emits_r35_phase(run_setup_forge):
-    """Plan 06-03 inserts R3.5 PROBE / spec-review.json into setup-forge.sh.
+    """Plan 06-03 inserts R3.5 PROBE / spec-review.json into session.py.
 
     The assembled R0..R4 prompt must reference the new R3.5 phase
     inline so Foundry's R-phase orchestration knows about the
@@ -270,16 +270,16 @@ def test_setup_forge_emits_r35_phase(run_setup_forge):
     result = run_setup_forge("phase6-r35-probe", "--no-survey")
     if result.process.returncode != 0:
         pytest.skip(
-            "Plan 06-03 territory: setup-forge.sh exited non-zero "
+            "Plan 06-03 territory: session.py exited non-zero "
             "(likely because R3.5 heredoc not yet inserted)"
         )
     if "PHASE R3.5" not in result.prompt_text:
         pytest.skip(
             "Plan 06-03 territory: 'PHASE R3.5' token not yet "
-            "in setup-forge.sh assembled prompt"
+            "in session.py assembled prompt"
         )
     assert "spec-review.json" in result.prompt_text, (
-        "setup-forge.sh R3.5 block must reference 'spec-review.json' "
+        "session.py R3.5 block must reference 'spec-review.json' "
         "(the artifact name validate_spec_review.py consumes)"
     )
 

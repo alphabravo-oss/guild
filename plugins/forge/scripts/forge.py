@@ -48,6 +48,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
 LEDGER_LINE_RE = re.compile(r"^- (?P<thing>[^:\n]+): (?P<aspect>.+?) — (?P<holds>.+) — (?P<key>A-(?:AUTO-)?\d+(?:\.[\w.]+)?)\s*$")
 NUMBERED_RE = re.compile(r"^\s*(\d+)\.\s+\S", re.MULTILINE)
 HEADING_RE = re.compile(r"^##\s+([QA])-(\d+)\b", re.MULTILINE)
@@ -104,17 +105,22 @@ def err(msg: str) -> dict:
 # ----------------------------------------------------------------------- init
 
 def cmd_init(root: Path, rest: list[str]) -> dict:
-    p = run(["bash", str(HERE / "setup-forge.sh"), *rest], root)
-    if p.returncode != 0:
-        return stop(p.stderr or p.stdout or f"setup-forge.sh exited {p.returncode}")
-    m = re.search(r"^State: (.+)/state\.md$", p.stdout, re.MULTILINE)
-    if not m:  # --help prints usage and writes nothing
-        return stop(p.stdout)
-    sdir = root / m.group(1)
-    (sdir / "start.md").write_text(p.stdout, encoding="utf-8")
+    import os
+    import session
+    here = Path.cwd()
+    os.chdir(root)  # the session's paths are relative to the project
+    try:
+        made = session.create(root, rest)
+    except session.Refused as e:
+        return stop(str(e))
+    finally:
+        os.chdir(here)
+    if "help" in made:
+        return stop(made["help"])
+    sdir = root / made["dir"]
+    (sdir / "start.md").write_text(made.pop("prompt"), encoding="utf-8")
     record(sdir, "init", args=rest)
-    return {"ok": True, "dir": m.group(1), "read": f"{m.group(1)}/start.md", "transcript": f"{m.group(1)}/transcript.md",
-            "ledger": f"{m.group(1)}/decisions.md", "spec": f"{m.group(1)}/spec.md"}
+    return {"ok": True, **made, "read": f"{made['dir']}/start.md"}
 
 
 # --------------------------------------------------------------------- ledger
@@ -286,23 +292,49 @@ def _answer_ids(sdir: Path) -> list[str]:
     return re.findall(r"^##\s+(A-(?:AUTO-)?\d+)\b", p.read_text(encoding="utf-8"), re.MULTILINE) if p.is_file() else []
 
 
+def _round(sdir: Path, n: int) -> dict:
+    p = sdir / "review" / f"round-{n}.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+
+def review_state(sdir: Path) -> dict:
+    """Where the review stands: the last round, and whether the spec has passed.
+
+    A spec has passed only when its last round was a full pass with no flags.
+    A re-check that comes back clean is followed by one more full pass: the
+    re-check read only what changed, and the spec is about to be sealed."""
+    rounds = _rounds(sdir)
+    if not rounds:
+        return {"rounds": 0, "passed": False, "next": "full"}
+    last = _round(sdir, rounds[-1])
+    if not last:  # a round from before rounds recorded their mode: every one was a full pass
+        last = {"mode": "full", "verdict": json.loads((sdir / f"spec-review-{rounds[-1]}.json").read_text(encoding="utf-8")).get("verdict")}
+    if last.get("verdict") == "block":
+        return {"rounds": rounds[-1], "passed": False, "next": "recheck"}
+    return {"rounds": rounds[-1], "passed": last.get("mode", "full") == "full", "next": "full"}
+
+
 def cmd_review_brief(sdir: Path) -> dict:
     """Full pass, or a re-check of the last blocked round."""
     brief, diff = sdir / "review-brief.json", sdir / "review-diff.txt"
-    rounds = _rounds(sdir)
-    last = json.loads((sdir / f"spec-review-{rounds[-1]}.json").read_text(encoding="utf-8")) if rounds else None
-    snap = sdir / "review" / f"spec-{rounds[-1]}.md" if rounds else None
-    if not last or last.get("verdict") != "block" or not snap.is_file():
-        for f in (brief, diff):
-            f.unlink(missing_ok=True)
-        return {"ok": True, "mode": "full", "round": (rounds[-1] if rounds else 0) + 1}
-    seen = set(json.loads((sdir / "review" / f"answers-{rounds[-1]}.json").read_text(encoding="utf-8")))
+    st = review_state(sdir)
+    n = st["rounds"] + 1
+    snap = sdir / "review" / f"spec-{st['rounds']}.md"
+    if st["next"] == "full" or not snap.is_file():
+        diff.unlink(missing_ok=True)
+        brief.write_text(json.dumps({"mode": "full", "round": n}) + "\n", encoding="utf-8")
+        out = {"ok": True, "mode": "full", "round": n}
+        if st["rounds"] and st["next"] == "full" and not st["passed"]:
+            out["why"] = "the re-check passed; one full pass over the whole spec confirms it before it is sealed"
+        return out
+    last = json.loads((sdir / f"spec-review-{st['rounds']}.json").read_text(encoding="utf-8"))
+    seen = set(_round(sdir, st["rounds"]).get("answers", []))
     new = [i for i in _answer_ids(sdir) if i not in seen]
     diff.write_text("".join(difflib.unified_diff(snap.read_text(encoding="utf-8").splitlines(True), _body(sdir).splitlines(True),
-                                                 f"spec.md (round {rounds[-1]})", "spec.md (now)", n=2)), encoding="utf-8")
-    b = {"mode": "recheck", "round": rounds[-1] + 1, "previous_flags": last.get("flags", []), "new_answers": new, "diff": str(diff)}
+                                                 f"spec.md (round {st['rounds']})", "spec.md (now)", n=2)), encoding="utf-8")
+    b = {"mode": "recheck", "round": n, "previous_flags": last.get("flags", []), "new_answers": new, "diff": str(diff)}
     brief.write_text(json.dumps(b, indent=2) + "\n", encoding="utf-8")
-    return {"ok": True, "mode": "recheck", "round": b["round"], "brief": str(brief), "previous_flags": len(b["previous_flags"]), "new_answers": new}
+    return {"ok": True, "mode": "recheck", "round": n, "brief": str(brief), "previous_flags": len(b["previous_flags"]), "new_answers": new}
 
 
 def cmd_review(root: Path, sdir: Path) -> dict:
@@ -313,18 +345,31 @@ def cmd_review(root: Path, sdir: Path) -> dict:
         return {"ok": False, "error": "the reviewer's file was refused; fix it or spawn the reviewer again", "failures": fails or [(p.stdout + p.stderr).strip()]}
     review = json.loads(rj.read_text(encoding="utf-8"))
     n = (_rounds(sdir) or [0])[-1] + 1
+    brief = sdir / "review-brief.json"
+    b = json.loads(brief.read_text(encoding="utf-8")) if brief.is_file() else {}
+    mode = b.get("mode", "full") if b.get("round") == n else "full"  # no brief for this round: it was a full pass
     shutil.copyfile(rj, sdir / f"spec-review-{n}.json")
     (sdir / "review").mkdir(exist_ok=True)
     (sdir / "review" / f"spec-{n}.md").write_text(_body(sdir), encoding="utf-8")
-    (sdir / "review" / f"answers-{n}.json").write_text(json.dumps(_answer_ids(sdir)), encoding="utf-8")
+    (sdir / "review" / f"round-{n}.json").write_text(json.dumps({"mode": mode, "verdict": review.get("verdict"), "answers": _answer_ids(sdir)}), encoding="utf-8")
+    brief.unlink(missing_ok=True)
     flags = review.get("flags", [])
-    record(sdir, "review", round=n, verdict=review.get("verdict"), flags=len(flags), cites=[f.get("citation") for f in flags])
-    return {"ok": True, "round": n, "verdict": review.get("verdict"), "flags": flags}
+    record(sdir, "review", round=n, mode=mode, verdict=review.get("verdict"), flags=len(flags), cites=[f.get("citation") for f in flags])
+    st = review_state(sdir)
+    out = {"ok": True, "round": n, "mode": mode, "verdict": review.get("verdict"), "flags": flags, "passed": st["passed"]}
+    if not st["passed"]:
+        out["next"] = ("ask the user about every flag, regenerate the spec, then review again (a re-check)" if flags else
+                       "the re-check is clean; run review-brief and one full pass over the whole spec before validating")
+    return out
 
 
 # ------------------------------------------------------------------- validate
 
 def cmd_validate(root: Path, sdir: Path, seal: bool) -> dict:
+    st = review_state(sdir)
+    if seal and st["rounds"] and not st["passed"]:
+        return stop(f"the spec is not sealed: review round {st['rounds']} did not end in a clean full pass. "
+                    f"Run review-brief and the reviewer again (next: a {'re-check' if st['next'] == 'recheck' else 'full pass'}).")
     p = run([sys.executable, str(HERE / "validate-spec.py"), str(sdir / "spec.md"), str(sdir / "transcript.md"), *(["--seal"] if seal else [])], root)
     out = p.stdout + p.stderr
     fails = [m.group(1) for m in re.finditer(r"^  \d+\. (.+)$", out, re.MULTILINE)]
@@ -439,7 +484,7 @@ def cmd_report(sdir: Path) -> dict:
           f"- {after_fin} came after the spec was first written (cold read and review).",
           f"- {len(targets)} earlier answers were replaced; {of_default} of those were a default from a block.", ""]
     L += ["## Spec review", ""]
-    L += [f"- Round {e['round']}: {e['verdict']}, {e['flags']} flags" + (f" ({', '.join(c for c in e.get('cites', []) if c)})" if e["flags"] else "")
+    L += [f"- Round {e['round']} ({'re-check' if e.get('mode') == 'recheck' else 'full pass'}): {e['verdict']}, {e['flags']} flags" + (f" ({', '.join(c for c in e.get('cites', []) if c)})" if e["flags"] else "")
           for e in reviews] or ["- Not run."]
     L += ["", "## Validation", "",
           (f"- {len(validates)} runs of the gate; the first reported {validates[0]['failures']} failures; "

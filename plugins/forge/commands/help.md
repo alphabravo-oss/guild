@@ -30,7 +30,8 @@ must not be left to judgement. Three agents of its own (researcher, cold reader,
 6. **Cold read**: the spec is sized against one builder's budget, and a reader that saw neither the interview nor the
    survey lists what a builder would have to guess. Those become questions too.
 7. **Review**: a reviewer checks the spec against the transcript and reports every contradiction in one pass. After
-   you settle them it re-checks only those flags and what changed.
+   you settle them it re-checks only those flags and what changed, then reads the whole spec once more before it is
+   sealed.
 8. **Validate and seal**: `forge validate` checks citations, coverage and word-for-word fidelity in code and stamps the
    spec with a hash; trowel refuses a spec edited after that.
 9. **Report and handoff**: `report.md` says where the time went, how many questions were asked and what the reviewer
