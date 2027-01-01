@@ -135,7 +135,7 @@ Every run has one of four types, because the type shapes the survey and a MIGRAT
 - REFACTOR: "extract", "split", "consolidate", "restructure", "reorganize", "clean up"
 - GREENFIELD: default if none of the above apply
 
-When two types fit the request, ask which one it is; that is one of the reasons the run plan is put to the user. What to do when an interview answer casts doubt on the type is in the interview phase, under "Spec type classification". Tell the user when the type changes, because it changes what the spec has to hold.
+When two types fit the request, ask which one it is; that is one of the reasons the run plan is put to the user. What to do when an interview answer casts doubt on the type is in the interview phase, under "Spec type classification".
 
 The extra duties of a MIGRATION (a full source inventory and a destination naming rule) are in the interview phase, under "If spec_type is MIGRATION".
 

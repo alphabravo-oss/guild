@@ -5,7 +5,7 @@ This is the specification interview. It is adaptive, each question is grounded i
 
 ### Spec type classification
 
-The spec type (`GREENFIELD`, `MIGRATION`, `BUG_FIX` or `REFACTOR`) is decided before the survey: the command's "Spec type detection" section has the table and the trigger phrases. Read `spec_type` from `state.md` and re-open it only if an answer casts doubt on it. If `state.md` has none yet, classify now from that section, before asking about requirements, and write it to `state.md`. The field has to be filled there, because code copies it into the `spec.json` it writes beside the spec when the gate passes.
+The spec type (`GREENFIELD`, `MIGRATION`, `BUG_FIX` or `REFACTOR`) is decided before the survey: the command's "Spec type detection" section has the table and the trigger phrases. Read `spec_type` from `state.md` and re-open it only if an answer casts doubt on it. When an answer shows it was wrong, correct `spec_type` in `state.md` and tell the user, because the type changes what the spec has to hold. If `state.md` has none yet, classify now from that section, before asking about requirements, and write it to `state.md`. The field has to be filled there, because code copies it into the `spec.json` it writes beside the spec when the gate passes.
 
 ### If spec_type is MIGRATION
 
