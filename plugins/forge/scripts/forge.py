@@ -31,7 +31,8 @@ holds, and writes that to state.md for /forge:resume.
 
 `appendix` puts the whole of transcript.md under the spec body as its appendix,
 replacing any appendix already there; `validate` does the same before it runs
-the gate, so the appendix is never written by hand and never behind.
+the gate, so the appendix is never written by hand and never behind. With
+--seal, a spec that passes also gets its spec.json, which nobody writes by hand.
 
 `review` checks the reviewer's spec-review.json, numbers the round and keeps a
 copy; `review-brief` says whether the next review is a full pass or a re-check
@@ -51,6 +52,7 @@ import argparse
 import difflib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -159,7 +161,6 @@ def spawn_line(agent: str, model: str) -> str:
 # ----------------------------------------------------------------------- init
 
 def cmd_init(root: Path, rest: list[str]) -> dict:
-    import os
     import session
     rest, raw = take_model_option(rest)
     try:
@@ -185,10 +186,17 @@ def cmd_init(root: Path, rest: list[str]) -> dict:
 # --------------------------------------------------------------------- status
 
 def _front(sdir: Path, key: str) -> str:
-    """One value from state.md's frontmatter, or ""."""
+    """One value from state.md's frontmatter, or "".
+
+    A quoted value is read whole: `\\"` inside it is a double quote and a `#` is
+    text. An unquoted one ends at ` #` or at the end of the line."""
     p = sdir / "state.md"
-    m = re.search(rf'^{key}:\s*"?([^"\n#]*)"?', p.read_text(encoding="utf-8"), re.MULTILINE) if p.is_file() else None
-    return m.group(1).strip() if m else ""
+    m = re.search(rf"^{key}:[ \t]*(.*)$", p.read_text(encoding="utf-8"), re.MULTILINE) if p.is_file() else None
+    if not m:
+        return ""
+    # The second alternative reads a value whose inner quotes were not escaped, as sessions up to 4.17.0 wrote it.
+    quoted = re.match(r'"((?:\\"|[^"])*|.*)"[ \t]*(?:#.*)?$', m.group(1))
+    return quoted.group(1).replace('\\"', '"') if quoted else re.split(r"(?:^|\s)#", m.group(1), maxsplit=1)[0].strip()
 
 
 def max_questions(sdir: Path) -> int:
@@ -267,6 +275,19 @@ def cmd_ledger(sdir: Path, a) -> dict:
 def _next(text: str) -> int:
     nums = [int(n) for _, n in HEADING_RE.findall(text)]
     return max(nums) + 1 if nums else 1
+
+
+def pick(options: list[dict], answer: str) -> tuple[int | None, bool]:
+    """(1-based position of the option picked, whether it was the recommended one); (None, False) for an answer in the user's own words.
+
+    The answer is the picked label, or the label followed by the user's note. An
+    exact match is looked for before a label that begins the answer, so "Shared
+    only" is not taken for an option "Shared"; a label begins an answer only at
+    a word's end, so "Not sure" is not taken for an option "No"."""
+    labels = [str(o["label"]).strip() for o in options]
+    n = next((i for i, l in enumerate(labels, 1) if l == answer), None) or \
+        next((i for i, l in enumerate(labels, 1) if re.match(re.escape(l) + r"(?!\w)", answer)), None)
+    return n, n is not None and labels[n - 1].endswith("(Recommended)")
 
 
 def cmd_answer(sdir: Path, a) -> dict:
@@ -366,7 +387,10 @@ def cmd_answer(sdir: Path, a) -> dict:
     lpath.write_text("\n".join(kept + added) + "\n", encoding="utf-8")
 
     same = [l for l in about([l for l in lines if l["key"] not in drop], [s["thing"] for s in settles])]
-    record(sdir, "answer", a=aid, block=len(numbered) >= 2, auto=auto or boot, replaces=len(d.get("replaces") or []), settled=len(added))
+    offered = [] if auto or boot else options  # an entry nobody was asked about has no options and no pick
+    picked, recommended = pick(offered, answer)
+    record(sdir, "answer", a=aid, block=len(numbered) >= 2, auto=auto or boot, replaces=len(d.get("replaces") or []), settled=len(added),
+           options=len(offered), picked=picked, picked_recommended=recommended)
     out = {"ok": True, "a": aid, "ledger_added": len(added), "ledger_removed": len(drop)}
     if qid:
         out["q"] = qid
@@ -511,6 +535,37 @@ def cmd_review(root: Path, sdir: Path) -> dict:
 
 # ------------------------------------------------------------------- validate
 
+def write_json(root: Path, sdir: Path) -> dict:
+    """Write spec.json beside the sealed spec; returns what the command's line says about it.
+
+    The values come from state.md and, on an amend, where state.md is gone, from
+    the spec.json already there. OSError when the file cannot be written."""
+    p = sdir / "spec.json"
+    try:
+        old = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        old = None
+    old = old if isinstance(old, dict) else {}
+    new = {"feature": _front(sdir, "feature_name") or str(old.get("feature") or ""),
+           "spec_type": _front(sdir, "spec_type") or str(old.get("spec_type") or "")}
+    missing = [k for k, v in new.items() if not v]
+    if len(missing) == 2:
+        return {"json": None, "note": "spec.json was not written: neither state.md nor an existing spec.json gave the feature and the spec_type"}
+    delta = next((f for f in (sdir / "flow-delta.json", sdir / "survey" / "flow-delta.json") if f.is_file()), None)
+    if delta:
+        new["flow_delta_path"] = os.path.relpath(delta.resolve(), root)
+    # Written beside and moved into place: on an amend the old file is the only source of the values, so a failed write must not empty it.
+    tmp = sdir / "spec.json.tmp"
+    try:
+        tmp.write_text(json.dumps(new, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(p)
+    finally:
+        tmp.unlink(missing_ok=True)
+    # One value known is enough to write the file: the handoff needs the name even when nobody set the type. The line says what is empty.
+    return {"json": os.path.relpath(p.resolve(), root),
+            **({"note": f"{missing[0]} is empty in spec.json: neither state.md nor an existing spec.json gave it"} if missing else {})}
+
+
 def cmd_validate(root: Path, sdir: Path, seal: bool) -> dict:
     st = review_state(sdir)
     if seal and st["rounds"] and not st["passed"]:
@@ -524,7 +579,18 @@ def cmd_validate(root: Path, sdir: Path, seal: bool) -> dict:
     warns = [m.group(1) for m in re.finditer(r"^  - (.+)$", out, re.MULTILINE)]
     record(sdir, "validate", ok=p.returncode == 0, failures=len(fails))
     if p.returncode == 0:
-        return {"ok": True, "sealed": "Sealed:" in out, "warnings": warns}
+        done = {"ok": True, "sealed": "Sealed:" in out, "warnings": warns}
+        if not seal:
+            return done
+        if not done["sealed"]:
+            # `ok` true is read as "passed and sealed", so a pass whose seal was not written is not ok, and spec.json waits for the run that seals it.
+            why = re.search(r"could not be written: (.+)", out)
+            return {**done, **err(f"the spec passed the gate but the seal could not be written to {sdir / 'spec.md'}"
+                                  f"{': ' + why.group(1) if why else ''}; fix that and run it again")}
+        try:
+            return {**done, **write_json(root, sdir)}
+        except OSError as e:
+            return {**done, **err(f"the spec is sealed but {sdir / 'spec.json'} could not be written: {e}; fix that and run it again")}
     return {"ok": False, "error": "the gate refused the spec; fix every failure and run it again",
             "failures": fails or [out.strip()], "warnings": warns}
 
