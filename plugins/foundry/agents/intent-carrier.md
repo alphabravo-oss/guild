@@ -47,9 +47,9 @@ intra-spec contradictions; you catch transcript-to-casting drop-out.
 
 1. `foundry-archive/{run}/spec.md` — read the FULL file. The user's
    answer set lives inside the spec under the
-   `## Appendix: Interview Transcript` heading (per the Forge R3
-   finalization rule #18, in the spec-prompt heredoc at
-   `plugins/forge/prompts/spec.md`). The appendix
+   `## Appendix: Interview Transcript` heading (forge's code
+   embeds the transcript in the spec as its appendix, and the writer
+   leaves the appendix alone). The appendix
    contains every `## A-NNN [tags…]` block (Locked answers) and every
    `## A-AUTO-NNN [CATEGORY]` block (R1.75 IMPLICIT-FACT extraction).
 2. `foundry-archive/{run}/castings/manifest.json` — read
