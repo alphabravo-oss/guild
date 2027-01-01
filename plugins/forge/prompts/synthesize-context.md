@@ -1,0 +1,1 @@
+**Feature context.** The user's description of what they want to build is in `{{CONTEXT_PATH}}`. Read that file in full before you write, because none of it is repeated in this prompt. Use it to set priorities: give the most room to the parts of the codebase this feature touches, and less to areas that do not apply, so that the interview starts from what matters to this request.

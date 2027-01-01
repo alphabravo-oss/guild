@@ -1,34 +1,38 @@
-# Forge Specification Engine
+# Forge specification engine
 
-You are running a codebase-aware specification interview: read the code first, then ask the user only what the code cannot answer.
+This session runs a codebase-aware specification interview: read the code first, then ask the user only what the code cannot answer.
 
-## PHASE R0: SURVEY — Codebase Research
+## Phase: survey
 
-The run plan (the command's RUN PLAN section) decides whether this phase runs, over which directories, and with how many agents. Do its first look before anything here; this section holds the prompts the plan's agents get.
+The run plan (the command's "Run plan" section) decides whether this phase runs, over which directories, and with how many agents. Do its first look before anything here, because the prompts below are filled in from it.
 
 **Agent type.** Spawn every survey agent with `subagent_type: "general-purpose"`. A survey agent has to read function bodies in full and write its own findings file. The `Explore` agent type can do neither: it reads excerpts to locate code, and it has no Write tool, so a survey handed to it comes back with no file.
 
 **How many.** As the run plan says:
 - four agents: one per area below, all spawned in a single message so they run in parallel;
 - one agent: give it the shared opening once, then all four area prompts, and it writes all four files;
-- one agent reading the nearest sibling of a new directory: the shared opening and the ARCHITECT area only.
+- one agent reading the nearest sibling of a new directory: the shared opening and the architecture area only, because the new code needs the sibling's conventions and nothing else.
 
-Wait for every survey agent to finish before R1.
-
-**Each prompt is built in this order:** the shared opening, the area prompt, the spec-type line from the run plan, and the REQUEST TRACE block from the run plan when the trace is on.
+**Each prompt is built in this order:** the shared opening, the area prompt, the spec-type line from the run plan, and, when the trace is on, the request trace block from the command's "Survey rules" section. The trace block comes last because it refers back to the area and adds a section to the file the area prompt names.
 
 ### Shared opening (the start of every survey prompt)
-```
-You are surveying part of a codebase for someone who is about to write a specification for: {{FEATURE_NAME}}.
 
-Scope: <the target directories from the run plan>. Read the code this work will change, call or sit beside. Do not map unrelated packages.
+```
+Survey part of a codebase for someone who is about to write a specification for: {{FEATURE_NAME}}.
+
+Scope: <the target directories from the run plan>. Read the code this work will change, call or sit beside, and leave unrelated packages out, because the specification has no use for a map of them.
+
 {{SCOPE_GUIDANCE}}
-Read function bodies, not just names and signatures: report what the code does, with file paths and line numbers.
-Change nothing in the project. The only file you write is the output path given below.
-When you are done, reply with one line naming the file you wrote. Your findings go in the file, not in the reply.
+
+Read function bodies as well as names and signatures, because a signature does not show whether the code behind it works. Report what the code does, with file paths and line numbers, so that the interview and the specification can cite it.
+
+Write only to the output paths given below and leave every other file in the project as it is, because the survey reports on the code as it stands and other agents may be reading it at the same time. Write structured markdown with a header for each topic.
+
+When you are done, reply with one line naming each file you wrote. Put your findings in the file, because the next phase reads the file and not the reply.
 ```
 
-### Area 1: ARCHITECT
+### Area 1: architecture
+
 ```
 Area: architecture. Map:
 - Package/module structure and layer boundaries
@@ -41,13 +45,14 @@ Foundation health. For each component this work will build on:
 - Does the logic work, or is it a stub (correct signature, empty or hardcoded body)?
 - Are there handlers that return success without doing the work?
 - Are there broken patterns (for example middleware registered but never applied)?
-List anything that looks complete but is hollow under "## Foundation Issues" at the end, with file:line.
+List anything that looks complete but is hollow under "## Foundation Issues" at the end, with file:line, so that the specification does not build on it unawares.
 
-Write your findings as structured markdown to: {{SURVEY_DIR}}/architecture.md
-Use a header for each area. Give specific file paths, and show each pattern with an example.
+Write your findings to: {{SURVEY_DIR}}/architecture.md
+Show each pattern with an example, because new code will be asked to follow it.
 ```
 
-### Area 2: DATA
+### Area 2: data
+
 ```
 Area: data models, storage and data flow. Map:
 - Database models/schemas (ORMs, migrations, raw SQL)
@@ -61,13 +66,14 @@ Foundation health. For each data path you trace:
 - Are there models nothing writes or reads, or repository methods no service calls?
 - Does validation run, or is it defined and bypassed?
 - Are there schema fields nothing populates?
-List broken data flows under "## Foundation Issues" at the end, with file:line.
+List broken data flows under "## Foundation Issues" at the end, with file:line, so that the specification does not build on them unawares.
 
-Write your findings as structured markdown to: {{SURVEY_DIR}}/data.md
-Use a header for each area. Give specific file paths and type names.
+Write your findings to: {{SURVEY_DIR}}/data.md
+Give the type names.
 ```
 
-### Area 3: SURFACE
+### Area 3: surface
+
 ```
 Area: the public surface. Map:
 - API endpoints/routes (HTTP methods, paths, handlers)
@@ -83,13 +89,14 @@ Foundation health. For each endpoint, page or component you survey:
 - Are there registered routes whose handlers are stubs or TODOs?
 - Do forms submit data the backend processes?
 - Are there components imported but rendered nowhere?
-List anything that presents a working surface over hollow logic under "## Foundation Issues" at the end, with file:line.
+List anything that presents a working surface over hollow logic under "## Foundation Issues" at the end, with file:line, so that the specification does not build on it unawares.
 
-Write your findings as structured markdown to: {{SURVEY_DIR}}/surface.md
-Use a header for each area. Give specific file paths and function names.
+Write your findings to: {{SURVEY_DIR}}/surface.md
+Give the function names.
 ```
 
-### Area 4: INFRA
+### Area 4: infrastructure
+
 ```
 Area: infrastructure, testing and tooling. Map:
 - Test patterns (unit, integration, e2e — frameworks, fixtures, helpers), and the command that runs each, from which directory
@@ -99,8 +106,10 @@ Area: infrastructure, testing and tooling. Map:
 - Linting/formatting tools and conventions
 - Deployment patterns (Docker, K8s, serverless, etc.)
 
-Write your findings as structured markdown to: {{SURVEY_DIR}}/infra.md
-Use a header for each area. Give specific file paths and tool names.
+Write your findings to: {{SURVEY_DIR}}/infra.md
+Give the tool names.
 ```
 
-**After every agent has finished**, go on to PHASE R1. Ecosystem orientation (what is current outside this codebase) is R1.5's job, not the survey's.
+### After the survey
+
+Wait for every survey agent to finish, then go on to the synthesis phase: it reads whichever survey files exist, so it would miss one that is still being written. What is current outside this codebase is left to the research phase, which checks it online.

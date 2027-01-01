@@ -1,9 +1,15 @@
 
-## PHASE R1: SYNTHESIZE — Build Codebase Reality Document
+## Phase: synthesis
 
-Runs when a survey ran. Read every survey file that exists in the survey directory (the run plan decides how many there are: up to four of architecture.md, data.md, surface.md, infra.md) and synthesize them into a single **reality document**. Write it to the reality path in SESSION INFORMATION below. It holds what this codebase is; what is current outside it is added in R1.5 RESEARCH when the run plan switches research on.
+This phase runs when a survey ran. Read every survey file that exists in the survey directory (the run plan decides how many there are: up to four of architecture.md, data.md, surface.md, infra.md) and synthesize them into a single **reality document**. Write it to the reality path under "Session information" below. It holds what this codebase is; the research phase adds what is current outside it, when the run plan switches research on.
+
 {{SYNTH_CONTEXT}}
-Do not concatenate the survey files. Cross-reference their findings, resolve contradictions, and prioritize information relevant to the feature being built ("{{FEATURE_NAME}}").
+
+Cross-reference the survey files' findings, resolve their contradictions, and put first what is relevant to the feature being built ("{{FEATURE_NAME}}"). The files pasted one after another would leave that work to the interview, which is grounded in this document.
+
+For each foundation issue, write what it is, where it is (file:line), and whether the new feature depends on it, because the ones it depends on are put to the user.
+
+Under "Request vs code", list every finding from the survey files' sections of that name, duplicates merged, each with file:line. Write "None found" when the request trace ran and found nothing, and "Not traced" when the run plan switched the trace off, so that the two cases can be told apart.
 
 Structure the reality document as:
 
@@ -40,11 +46,7 @@ Structure the reality document as:
 - Existing code that is logically broken (stubs, hardcoded returns, hollow handlers)
 - Data flows that don't complete (form submits but backend ignores fields)
 - Components that look complete but don't do real work
-- Code the new feature will BUILD ON that needs fixing first
-- **For each issue: what it is, where it is (file:line), and whether the new feature depends on it**
-
-If foundation issues exist that the new feature depends on, these MUST become
-requirements in the spec (fix X before building Y). Do not assume existing code works.
+- Code the new feature will build on that needs fixing first
 
 ## Risks & Constraints
 - Tight coupling areas
@@ -53,11 +55,11 @@ requirements in the spec (fix X before building Y). Do not assume existing code 
 - Performance considerations
 
 ## Request vs code
-- Every finding from the survey files' "Request vs code" sections, duplicates merged, each with file:line
-- "None found" when the request trace ran and found nothing; "Not traced" when the run plan switched the trace off
+- [finding, with file:line]
 ```
 
-The interview is grounded in this document: a question in R2 names the finding it comes from. Each "Request vs code" mismatch, and each foundation issue the new work depends on, becomes a question to the user in R2 (fix it here, or treat it as separate work); neither is settled silently in the spec.
+### What the document does in the interview
 
-**After writing the reality document, read the research phase file named below and go on to R1.5, or to R1.75 when the run plan switched research off.**
+The interview rule "Ask only what only the user can answer" says what happens to each "Request vs code" mismatch. Each foundation issue the new work depends on is treated the same way: it becomes a question to the user (fix it here, or treat it as separate work), because settling it silently in the spec would either add work the user did not ask for or build on code that does not work. An issue the user chooses to fix here becomes a requirement in the spec, to be met before the work that builds on it.
 
+After writing the reality document, read the research phase file named below and go on to the research phase, or to the implicit facts phase when the run plan switched research off.
