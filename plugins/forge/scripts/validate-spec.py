@@ -146,7 +146,8 @@ TYPED_SECTION_HEADINGS = ("Global Invariants", "State Transitions", "Contracts")
 # Strict allowlist (closed-vocabulary discipline parallel to Phase 1's
 # VALID_IMPLICIT_FACT_CATEGORIES and Phase 2's TYPED_SECTION_HEADINGS).
 # Bumping a version requires (a) editing this allowlist, (b) editing
-# the SPEC TEMPLATE literal in prompts/spec.md, (c) re-running the
+# the spec_format_version line of both the bare format and the worked
+# example in prompts/spec.md, (c) re-running the
 # cross-script alignment test in test_versioned_alignment.py.
 KNOWN_SPEC_FORMAT_VERSIONS: tuple[str, ...] = ("v2.0", "v2.1")
 IMPLICIT_DEFAULT_SPEC_FORMAT_VERSION = "v2.0"
@@ -860,6 +861,11 @@ def _iter_bullets(text: str) -> Iterable[str]:
         yield "\n".join(current)
 
 
+def _is_picked_label(normalized_quote: str, ans: Answer) -> bool:
+    """True when the quote is only the label of an option the answer picked."""
+    return normalized_quote.strip(" .") in {l.strip(" .") for l in ans.picked_labels}
+
+
 def _check_single_locked(
     bullet: tuple[str, str, str],
     transcript_answers: dict[str, Answer],
@@ -907,7 +913,7 @@ def _check_single_locked(
             ans = transcript_answers[cid]
             if nq in ans.quotable:
                 matched_any = True
-                if nq.strip(" .") not in {l.strip(" .") for l in ans.picked_labels}:
+                if not _is_picked_label(nq, ans):
                     label_only = False
     if matched_any and label_only:
         report.fail(
@@ -1108,6 +1114,16 @@ def check_no_question_citations(body: str, report: Report) -> None:
         )
 
 
+def _gi_row_id(cells: list[str]) -> str | None:
+    """The GI id of a Global Invariants table row, or None.
+
+    The ID cell may be padded or bold (`GI-001`, `**GI-001**`) but holds
+    nothing else.
+    """
+    row_id = cells[0].strip("* ")
+    return row_id if re.fullmatch(r"GI-\d+", row_id) else None
+
+
 def check_arch_invariants_populated(
     body: str, transcript_answers: dict[str, Answer], report: Report
 ) -> None:
@@ -1125,7 +1141,16 @@ def check_arch_invariants_populated(
     gi_entries = re.findall(
         r"^\s*[-*]\s+\*\*GI-\d+\*\*", gi_section, re.MULTILINE
     )
-    if not gi_entries:
+    # A table row states an invariant as well as a bullet does. A row whose
+    # content is the "None — ..." sentinel is not an entry, even when its ID
+    # cell carries a GI id. check_typed_sections checks what the row says.
+    gi_rows = [
+        cells
+        for cells in _iter_table_rows(gi_section)
+        if _gi_row_id(cells)
+        and not any(TYPED_SENTINEL_RE.match(cell) for cell in cells[1:-1])
+    ]
+    if not gi_entries and not gi_rows:
         report.fail(
             f"MISSING_GI_ENTRIES: transcript has "
             f"{len(arch_tagged)} ARCH_INVARIANT-tagged answer(s) "
@@ -1191,10 +1216,11 @@ def check_spec_format_version(body: str, report: Report) -> tuple[int, int]:
             f"SPEC_FORMAT_VERSION_UNKNOWN: spec declared "
             f"spec_format_version={declared!r} which is not in the "
             f"known allowlist {sorted(KNOWN_SPEC_FORMAT_VERSIONS)}. "
-            f"Phase 3 / TYPE-02 enforces a strict allowlist; bumping "
+            f"The allowlist is strict; bumping "
             f"a version requires editing KNOWN_SPEC_FORMAT_VERSIONS "
-            f"in validate-spec.py AND the SPEC TEMPLATE literal in "
-            f"prompts/spec.md together (cross-script alignment is "
+            f"in validate-spec.py AND both spec_format_version lines in "
+            f"prompts/spec.md, the one in the bare format and the one in "
+            f"the worked example, together (cross-script alignment is "
             f"covered by test_versioned_alignment.py)."
         )
         # Return implicit default so downstream checks still run with
@@ -1278,7 +1304,8 @@ def check_implicit_facts(
                 f"A_AUTO_MISSING_CITATION: {aid} has no [from <source>] "
                 f"citation in body. Auto-discovered facts must cite the "
                 f"source file or section that determined them (e.g., "
-                f"[from survey/architecture.md] or [from R1.5 research])."
+                f"[from survey/architecture.md] or "
+                f"[from reality.md Research Findings])."
             )
 
     # Rule 3: Non-skippable extraction (WARN in Phase 1, FAIL in Phase 3).
@@ -1296,18 +1323,16 @@ def check_implicit_facts(
             # Specs declaring v2.1+ hard-fail; v2.0 / missing-frontmatter
             # specs still warn-only (backwards-compat for legacy v4.2.0
             # specs in dependent projects). The message text is identical
-            # between branches so the Phase 3 coordination tokens
-            # (spec_format_version, Phase 3, TYPE-02) remain grep-stable.
+            # between branches.
             _msg = (
                 "IMPLICIT_FACT_SKIPPED: transcript has answers but no "
-                "[IMPLICIT_FACT:CATEGORY]-tagged entries. The R1.75 "
-                "implicit-fact extraction sub-step did not run or did not "
-                "emit any auto-facts/user-answered facts. Re-run with R1.75 "
-                "active, or add at least one A-AUTO-NNN entry citing "
-                "reality.md. NOTE: this is a WARNING in Phase 1 to preserve "
-                "v4.2.0 backwards-compatibility; Phase 3 (TYPE-02) upgrades "
-                "this to a hard FAILURE for specs declaring "
-                "spec_format_version >= v2.1."
+                "[IMPLICIT_FACT:CATEGORY]-tagged entries. The implicit facts "
+                "phase did not run or did not emit any "
+                "auto-facts/user-answered facts. Run the implicit facts "
+                "phase, or add at least one A-AUTO-NNN entry citing "
+                "reality.md. NOTE: this is a hard FAILURE for specs "
+                "declaring spec_format_version >= v2.1, and a WARNING for "
+                "older specs to preserve v4.2.0 backwards-compatibility."
             )
             if spec_version_tuple >= (2, 1):
                 report.fail(_msg)
@@ -1346,9 +1371,8 @@ def check_typed_sections(
          (0.7) with TYPED_ROW_PARAPHRASE (hard fail).
 
     Phase 2 ↔ Phase 3 coordination: rule 1 ships as report.warn() with
-    TYPE_TABLES_MISSING / spec_format_version / Phase 3 / TYPE-02 tokens
-    in the warning text. Phase 3 reads spec_format_version frontmatter
-    and upgrades to report.fail() when >= v2.1. Search TYPE_TABLES_MISSING
+    TYPE_TABLES_MISSING / spec_format_version in the warning text.
+    Phase 3 reads spec_format_version frontmatter and upgrades to report.fail() when >= v2.1. Search TYPE_TABLES_MISSING
     in this file for the upgrade site (one-line edit, no re-author).
 
     Rules 2 and 3 ship as hard fails immediately — they only fire when
@@ -1379,17 +1403,15 @@ def check_typed_sections(
             # Phase 3 / TYPE-02: severity is gated on spec_format_version.
             # Specs declaring v2.1+ hard-fail; v2.0 / missing-frontmatter
             # specs still warn-only. Message text identical across
-            # branches for grep-stability of TYPE_TABLES_MISSING /
-            # spec_format_version / Phase 3 / TYPE-02 tokens.
+            # branches.
             _msg = (
                 f"TYPE_TABLES_MISSING: spec is missing the "
                 f"'## {heading_lower.title()}' typed section or its markdown "
-                f"table. Phase 6 PROBE-01, Phase 7 TEST-01, and Phase 8 "
-                f"INTENT-01 require these typed tables as their citation "
-                f"surface. NOTE: this is a WARNING in Phase 2 to preserve "
-                f"v4.2.0 backwards-compatibility; Phase 3 (TYPE-02) upgrades "
-                f"this to a hard FAILURE for specs declaring "
-                f"spec_format_version >= v2.1."
+                f"table. The spec review and the checks that run on the "
+                f"built code cite the rows of these typed tables. NOTE: this "
+                f"is a hard FAILURE for specs declaring "
+                f"spec_format_version >= v2.1, and a WARNING for older specs "
+                f"to preserve v4.2.0 backwards-compatibility."
             )
             if spec_version_tuple >= (2, 1):
                 report.fail(_msg)
@@ -1403,8 +1425,8 @@ def check_typed_sections(
                 f"TYPED_SECTION_MALFORMED: '## {heading_lower.title()}' "
                 f"table has {len(first_row)} columns; expected "
                 f"{len(expected_cols)} ({' | '.join(expected_cols)}). "
-                f"Re-emit the table with the documented column shape per "
-                f"SPEC TEMPLATE block in prompts/spec.md."
+                f"Re-emit the table with the columns it has under "
+                f"'### Bare format' in prompts/spec.md."
             )
 
     # ---- Rule 2 + Rule 3 iterate per row of each present section ----
@@ -1434,6 +1456,12 @@ def check_typed_sections(
         # only `statement` is required to be verbatim from the cited body.
         check_verbatim = (
             len(expected_cols) >= 2 and expected_cols[1] == "statement"
+        )
+        # Invariants that a bullet states too. check_locked_fidelity holds the
+        # bullet to a quote that says what was decided; a row without such a
+        # bullet is the only statement, so it is held to the same below.
+        gi_in_bullets = set(
+            re.findall(r"^\s*[-*]\s+\*\*(GI-\d+)\*\*", section_body, re.MULTILINE)
         )
 
         for row_idx, cells in enumerate(rows):
@@ -1483,8 +1511,9 @@ def check_typed_sections(
                         f"Survey-derived facts go in '## Technical Design' "
                         f"prose, never in typed tables. Reject reasons: "
                         f"'[derived from ...]', '[from survey/...]', "
-                        f"'[from R1.5 research]', '[from A-AUTO-NNN]' are "
-                        f"all forbidden in typed-row citations."
+                        f"'[from reality.md Research Findings]', "
+                        f"'[from A-AUTO-NNN]' are all forbidden in "
+                        f"typed-row citations."
                     )
                     continue
                 cited_aid = cite_match.group(1)
@@ -1521,6 +1550,30 @@ def check_typed_sections(
                                 f"verbatim from the Locked transcript "
                                 f"answer; paraphrase is rejected (the 70%% "
                                 f"Jaccard rule is the prose-side backstop)."
+                            )
+                    gi_id = _gi_row_id(cells)
+                    if gi_id and gi_id not in gi_in_bullets:
+                        if not re.search(r"\w", statement_cell):
+                            report.fail(
+                                f"LOCKED_NO_QUOTE: {gi_id} in '## "
+                                f"{heading_lower.title()}' has an empty "
+                                f"statement cell. Copy the user's words for "
+                                f"this rule from {cited_aid} into it, or "
+                                f"delete the row."
+                            )
+                        elif _is_picked_label(
+                            normalize_for_compare(statement_cell),
+                            transcript_answers[cited_aid],
+                        ):
+                            report.fail(
+                                f"LOCKED_QUOTE_IS_LABEL: {gi_id} in '## "
+                                f"{heading_lower.title()}' states only the "
+                                f"label of the option the user picked "
+                                f"('{statement_cell[:80]}'). A label does not "
+                                f"say what was decided. Put the option's "
+                                f"description from the transcript's Q-NNN "
+                                f"block in the statement cell; it is accepted "
+                                f"as verbatim for the answer that picked it."
                             )
 
             # ---- Rule 3: Content-difference (sentinel rows exempt) ----

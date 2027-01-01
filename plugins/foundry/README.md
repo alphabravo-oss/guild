@@ -4,8 +4,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/>
-  <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/>
+  <img src="https://img.shields.io/badge/foundry-4.11.4-F57C00?style=flat-square" alt="foundry 4.11.4"/>
+  <img src="https://img.shields.io/badge/foundry--mcp-1.10.4-F57C00?style=flat-square" alt="foundry-mcp 1.10.4"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -237,8 +237,10 @@ The member is what the report and `measure-run.py` group on; the lead's own free
 ## Tests
 
 ```bash
-cd plugins/foundry/mcp-server && uv run --with pytest pytest
+cd plugins/foundry/mcp-server && uv run --with pytest --with pytest-xdist pytest -q -n auto
 ```
+
+`-n auto` runs the suite on every core: about 50 seconds on a 32-core machine against about 2 minutes 45 seconds one test at a time. Leave out `--with pytest-xdist` and `-n auto` to run it serially, which is the way to run a single test file.
 
 `uv run` is required, not `uvx pytest` — the suite imports `foundry_mcp.server`, which imports `mcp`, so it needs the project's declared dependencies on the path. `uvx` builds an isolated pytest environment without them and two tests fail on `ModuleNotFoundError`.
 
@@ -303,6 +305,15 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 ---
 
 ## What's new
+
+### foundry 4.11.4 — a forge manual step is not counted as a requirement
+
+A one-entry patch. A forge spec can list manual steps (`MS-NNN` under `## Manual Steps`): what a person does before the build starts or after it lands. Foundry's ID vocabulary did not classify the `MS` prefix.
+
+| Adds | Where |
+|---|---|
+| **`MS` is a non-requirement prefix** — a manual step is done by a person, so it is not a requirement the build owes | `schemas/vocab.py` · `NON_REQUIREMENT_ID_PREFIXES` |
+| **The committed fixture spec carries a manual step**, so the prefix sweep meets `MS` in a clean checkout and fails without the entry | `tests/fixtures/specs/spec_every_id_family.md` |
 
 ### foundry 4.11.3 — Ansible templates can be cited, and a GRIND's touched files no longer lock every door
 

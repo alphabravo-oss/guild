@@ -41,6 +41,10 @@ from pathlib import Path
 # Pitfall 2: no suggested_fix / recommendation auto-resolve fields. The
 # reviewer's job is to flag, not to fix; smuggling auto-resolve fields
 # defeats the adversarial discipline. Extend only via phase-level RFC.
+# The reviewer learns the accepted keys from the example in its prompt, which
+# the prompt calls the whole list; a key added here is added there.
+# reviewer_order_violation is the exception: the prompt no longer asks for it,
+# and it stays accepted for review files that earlier versions wrote.
 KNOWN_REVIEW_KEYS = frozenset(
     {
         "review_version",

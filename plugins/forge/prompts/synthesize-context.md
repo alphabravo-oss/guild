@@ -1,0 +1,1 @@
+**Feature context.** The user's description of what they want to build is in `{{CONTEXT_PATH}}`. Read that file in full before you write, because it shows which parts of the codebase are relevant to the feature and none of it is repeated in this prompt.

@@ -1,7 +1,4 @@
-"""Smoke tests for plugins/forge/scripts/session.py — R1.75 emission.
-
-Wave 0 (Plan 01-01) baseline: both tests in this file MUST be RED initially.
-The session.py changes from Plan 02 turn them green.
+"""Smoke tests for plugins/forge/scripts/session.py: what a new session's instructions hold.
 
 Each test invokes session.py via subprocess (real script, no mocks) and
 asserts content of the assembled prompt file.
@@ -11,29 +8,27 @@ from __future__ import annotations
 
 
 # -----------------------------------------------------------------------------
-# Test 1: R1.75 IMPLICIT-FACT phase is emitted in the prompt
+# Test 1: the implicit facts phase is emitted in the prompt
 # -----------------------------------------------------------------------------
 def test_implicit_fact_phase_emitted(run_setup_forge):
     result = run_setup_forge("test-feature", "--no-survey")
 
-    # The prompt file must exist and contain the new R1.75 phase content.
+    # The prompt file must exist and contain the implicit facts phase.
     assert result.prompt_path is not None, (
         "Expected session.py to emit a prompt file path on stdout; "
         f"stdout:\n{result.process.stdout}\nstderr:\n{result.process.stderr}"
     )
     prompt = result.prompt_text
 
-    assert "PHASE R1.75" in prompt, (
-        f"Expected 'PHASE R1.75' in prompt; got prompt of length {len(prompt)}"
+    assert "## Phase: implicit facts" in prompt, (
+        f"Expected '## Phase: implicit facts' in prompt; got prompt of length {len(prompt)}"
     )
-    # Case-insensitive check for IMPLICIT-FACT (could be "IMPLICIT-FACT",
-    # "IMPLICIT_FACT", or "Implicit Fact" depending on prose).
     lowered = prompt.lower()
-    assert "implicit-fact" in lowered or "implicit_fact" in lowered, (
-        "Expected an 'IMPLICIT-FACT' (or IMPLICIT_FACT) reference in prompt"
+    assert "[implicit_fact:category]" in lowered, (
+        "Expected the phase to name the [IMPLICIT_FACT:CATEGORY] tag its answers carry"
     )
     assert "bear on this request" in lowered, (
-        "Expected R1.75 to ask only the categories that bear on the request"
+        "Expected the phase to ask only the categories that bear on the request"
     )
 
 
@@ -280,3 +275,84 @@ def test_standard_mode_flag_is_accepted_and_kept_out_of_the_slug(run_setup_forge
     )
     assert (tmp_path / "forge-specs" / "test-feature").is_dir()
     assert not _names_containing(tmp_path, "standard")
+
+
+# -----------------------------------------------------------------------------
+# The survey, synthesis and research instructions of a session
+# -----------------------------------------------------------------------------
+def _shared_opening(start):
+    """The part of the printed prompt every survey agent is given."""
+    return start.split("### Shared opening")[1].split("### Area 1")[0]
+
+
+def _synthesis(start):
+    return start.split("## Phase: synthesis")[1].split("```markdown")[0]
+
+
+def test_survey_synthesis_and_research_phases_are_named_plainly(run_setup_forge, tmp_path):
+    result = run_setup_forge("test-feature")
+
+    assert result.process.returncode == 0, result.process.stderr
+    start = result.process.stdout
+    assert start.index("## Phase: survey") < start.index("## Phase: synthesis")
+    research = (tmp_path / "forge-specs/test-feature/phases/research.md").read_text()
+    assert research.index("## Phase: research") < research.index("## Phase: implicit facts")
+    assert "forge-specs/test-feature/survey/research-{domain-slug}.md" in research
+    assert "{{" not in start + research, "a slot was left unfilled"
+
+
+def test_no_survey_run_skips_survey_synthesis_and_research(run_setup_forge, tmp_path):
+    result = run_setup_forge("test-feature", "--no-survey")
+
+    assert result.process.returncode == 0, result.process.stderr
+    start = result.process.stdout
+    assert "## Phase: survey" not in start and "## Phase: synthesis" not in start
+    research = (tmp_path / "forge-specs/test-feature/phases/research.md").read_text()
+    section = research.split("## Phase: research")[1].split("## Phase: implicit facts")[0]
+    assert "no researcher is spawned" in section and "forge:researcher" not in section
+
+
+def test_survey_opening_and_synthesis_name_the_session_copy_of_the_context(run_setup_forge, tmp_path):
+    # Longer than the 200 and 300 lines the prompt used to copy.
+    lines = [f"context line {n}" for n in range(400)]
+    (tmp_path / "brief.md").write_text("\n".join(lines) + "\n")
+    result = run_setup_forge("test-feature", "--context", "brief.md")
+
+    assert result.process.returncode == 0, result.process.stderr
+    start = result.process.stdout
+    for part in (_shared_opening(start), _synthesis(start)):
+        assert "`forge-specs/test-feature/context.md`" in part
+        assert "in full" in part.split("context.md`")[1].split("\n")[0]
+    assert "context line" not in start, "the opening prompt points at the context and does not copy it"
+    assert "Focus directories:" not in _shared_opening(start)
+
+
+# --focus without --context: the guidance is the focus paragraph alone, in the
+# same words as when a context is given. No sentence stands in for the missing
+# context, because the opening already names the feature and the target directories.
+def test_focus_without_context_gives_the_focus_paragraph_alone(run_setup_forge):
+    result = run_setup_forge("test-feature", "--focus", "src/auth,src/api")
+
+    assert result.process.returncode == 0, result.process.stderr
+    opening = _shared_opening(result.process.stdout)
+    assert "Focus directories: src/auth,src/api. Spend most of your time in these" in opening
+    assert "context.md" not in opening and "description of the work" not in opening
+    assert "context.md" not in _synthesis(result.process.stdout)
+
+
+def test_without_context_or_focus_the_opening_has_no_scope_guidance(run_setup_forge):
+    result = run_setup_forge("test-feature")
+
+    assert result.process.returncode == 0, result.process.stderr
+    start = result.process.stdout
+    assert "Focus directories:" not in _shared_opening(start)
+    assert "context.md" not in start and "Feature context" not in start
+
+
+def test_context_and_focus_together_give_both_paragraphs(run_setup_forge, tmp_path):
+    (tmp_path / "brief.md").write_text("Add a page.\n")
+    result = run_setup_forge("test-feature", "--context", "brief.md", "--focus", "src/auth")
+
+    assert result.process.returncode == 0, result.process.stderr
+    opening = _shared_opening(result.process.stdout)
+    assert opening.index("context.md`") < opening.index("Focus directories: src/auth.")

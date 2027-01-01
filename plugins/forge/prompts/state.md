@@ -2,18 +2,17 @@
 active: true
 engine: forge
 version: "2.0.0"
-phase: "R0_SURVEY"  # kept current by forge (see `forge status`); do not edit
+phase: "R0_SURVEY"  # kept current by forge (see `forge status`), which overwrites an edit made by hand
 max_questions: {{MAX_QUESTIONS}}  # 0 = no limit
 started_at: "{{STARTED_AT}}"
-spec_type: ""  # Set in the R-pre first look: GREENFIELD, MIGRATION, BUG_FIX, REFACTOR
-entrypoint_node_id: ""  # Set in R2 INTERVIEW (brownfield only): flow-graph node ID where new work attaches, user-confirmed in references/brownfield.md R2 step 3
-entrypoint_anchor: ""  # Set in R2 INTERVIEW (brownfield only): file:line of the confirmed entrypoint node's anchor
+spec_type: ""  # Set in the first look of the run plan: GREENFIELD, MIGRATION, BUG_FIX or REFACTOR
+entrypoint_node_id: ""  # Set in the interview (brownfield only): flow-graph node ID where new work attaches, confirmed by the user as references/brownfield.md describes
+entrypoint_anchor: ""  # Set in the interview (brownfield only): file:line of the confirmed entrypoint node's anchor
 feature_name: "{{FEATURE_NAME}}"
 feature_slug: "{{FEATURE_SLUG}}"
 output_dir: "{{OUTPUT_DIR}}"
 spec_path: "{{SPEC_PATH}}"
 json_path: "{{JSON_PATH}}"
-progress_path: "{{PROGRESS_PATH}}"
 transcript_path: "{{TRANSCRIPT_PATH}}"
 state_path: "{{STATE_PATH}}"
 survey_dir: "{{SURVEY_DIR}}"

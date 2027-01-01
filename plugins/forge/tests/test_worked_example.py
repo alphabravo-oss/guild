@@ -1,0 +1,196 @@
+"""The bare spec format and the worked example in prompts/spec.md, held against the validator.
+
+The prompt holds the only copy of both, so they are read out of it here. The example's feature is invented: a
+tool library whose members can cancel a reservation. It was chosen because one small feature of that kind has a
+placement rule, a state change and an endpoint, so each typed table gets a real row, and because nobody would
+take its rows for their own. tests/fixtures/transcript_worked_example.md is the interview it cites.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+SPEC_PROMPT = PLUGIN_ROOT / "prompts" / "spec.md"
+SCRIPTS = PLUGIN_ROOT / "scripts"
+TRANSCRIPT = Path(__file__).resolve().parent / "fixtures" / "transcript_worked_example.md"
+
+# The spec's own headings as forge 4.17.0 wrote them. The validator, trowel and Foundry find sections by this text.
+SPEC_HEADINGS = [
+    "Problem Statement", "Global Invariants", "State Transitions", "Contracts", "Scope", "User Stories",
+    "Functional Requirements", "Non-Functional Requirements", "Technical Design", "File Change Map",
+    "Observable Truths", "Manual Steps", "Build Order", "Test Strategy", "Codebase References",
+]
+
+
+def _forge():
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        spec = importlib.util.spec_from_file_location("forge_cli", SCRIPTS / "forge.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    finally:
+        sys.path.remove(str(SCRIPTS))
+
+
+def _fence(text: str) -> str:
+    """The content of the first markdown fence in the text."""
+    m = re.search(r"^```markdown\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)
+    assert m, "no markdown fence found"
+    return m.group(1)
+
+
+def bare_format() -> str:
+    return _fence(SPEC_PROMPT.read_text(encoding="utf-8").split("\n### Worked example\n")[0])
+
+
+def worked_example() -> str:
+    parts = SPEC_PROMPT.read_text(encoding="utf-8").split("\n### Worked example\n")
+    assert len(parts) == 2, "prompts/spec.md needs exactly one heading that reads 'Worked example'"
+    return _fence(parts[1])
+
+
+def _validate(tmp_path: Path, body: str) -> tuple[int, str]:
+    """Attach the transcript as `forge appendix` does, then run the gate."""
+    (tmp_path / "spec.md").write_text(body, encoding="utf-8")
+    shutil.copyfile(TRANSCRIPT, tmp_path / "transcript.md")
+    out = _forge().write_appendix(tmp_path)
+    assert out["ok"], out
+    p = subprocess.run(
+        [sys.executable, str(SCRIPTS / "validate-spec.py"), str(tmp_path / "spec.md"), str(tmp_path / "transcript.md")],
+        capture_output=True, text=True, timeout=30,
+    )
+    return p.returncode, p.stdout + p.stderr
+
+
+def test_worked_example_passes_the_validator(tmp_path):
+    code, out = _validate(tmp_path, worked_example())
+    assert code == 0, out
+    assert "WARNING" not in out, out
+
+
+def test_worked_example_with_a_changed_quote_is_refused(tmp_path):
+    """The gate reads the example: a quote that drifts from the transcript fails."""
+    body = worked_example()
+    assert "is refused with 409" in body
+    code, out = _validate(tmp_path, body.replace("is refused with 409", "is rejected with 409"))
+    assert code == 1
+    assert "NOT_VERBATIM" in out
+
+
+def test_worked_example_has_no_appendix():
+    assert "Appendix" not in worked_example()
+
+
+@pytest.mark.parametrize("part", [bare_format, worked_example])
+def test_spec_headings_keep_their_text(part):
+    assert re.findall(r"^## (.+)$", part(), re.MULTILINE) == SPEC_HEADINGS
+
+
+@pytest.mark.parametrize("part", [bare_format, worked_example])
+def test_format_version_is_the_validators_latest(part):
+    """Each fence has its own literal, and a version bump has to reach both."""
+    versions = re.findall(r"^spec_format_version:\s*(\S+)\s*$", part(), re.MULTILINE)
+    assert versions == [_forge().vs().LATEST_SPEC_FORMAT_VERSION]
+
+
+def test_bare_format_gives_both_requirement_sections_the_same_parts():
+    validator = _forge().vs()
+    functional, non_functional = (
+        re.findall(r"^### (.+)$", validator.extract_section(bare_format(), name), re.MULTILINE)
+        for name in ("Functional Requirements", "Non-Functional Requirements")
+    )
+    assert [h.split(" (")[0] for h in functional] == ["Locked", "Flexible", "Informational"]
+    assert non_functional == functional
+
+
+def test_bare_format_holds_only_what_a_spec_contains():
+    """Headings, table rows, labels, slots and the generated-by lines. A line of plain prose, or a quoted note, is
+    an instruction to the writer and belongs in the numbered rules."""
+    lines = bare_format().split("---\n", 2)[2].splitlines()
+    prose = [
+        line for line in lines
+        if line.strip() and not re.match(
+            r"#{1,6} |\||---$"                                      # heading, table row, rule
+            r"|> (?:Generated by Forge|Date:) "                     # the two lines of the header
+            r"|\*\*(?:As a|[A-Z][^*]*)\*\*"                         # a label or the story line
+            r"|\{"                                                  # a slot
+            r"|\s*- (?:\{|\[|\*\*[A-Z]+-NNN\*\*|(?:\*\*)?[A-Z][\w' -]*(?:\*\*)?[^:{]*:|A-NNN)", line)
+    ]
+    assert prose == []
+
+
+def test_bare_format_has_no_example_requirement_row():
+    rows = re.findall(r"^\s*(?:[-*]\s+|\|\s*)\**[A-Z]{2,3}-\d+.*$", bare_format(), re.MULTILINE)
+    assert rows == []
+
+
+def test_bare_format_labels_are_the_ones_the_validator_exempts():
+    """A label line has no citation of its own, so its spelling has to be one the validator knows."""
+    validator = _forge().vs()
+    for name, start, end in validator.iter_sections(bare_format()):
+        if name.lower() not in validator.REQUIRED_CITATION_SECTIONS:
+            continue
+        for line in bare_format()[start:end].splitlines():
+            if re.match(r"\s*(?:- )?\*\*(?![A-Z]+-NNN)", line):
+                assert not validator._line_requires_citation(line), f"{name}: {line}"
+
+
+@pytest.mark.parametrize("part", [bare_format, worked_example])
+def test_every_table_row_has_the_cells_of_its_header(part):
+    """A pipe inside a cell, escaped or not, splits the row for the validator."""
+    width = None
+    for line in part().splitlines():
+        if not line.startswith("|"):
+            width = None
+            continue
+        cells = line.strip("|").count("|")
+        width = cells if width is None else width
+        assert cells == width and "\\|" not in line, line
+
+
+@pytest.mark.parametrize("section, prefix", [
+    ("Global Invariants", "GI"), ("State Transitions", "ST"), ("Contracts", "CT"),
+])
+def test_worked_example_fills_each_typed_table_with_one_row(section, prefix):
+    validator = _forge().vs()
+    rows = list(validator._iter_table_rows(validator.extract_section(worked_example(), section)))
+    assert [r[0] for r in rows] == [f"{prefix}-001"]
+    assert not rows[0][1].startswith('"')
+
+
+@pytest.mark.parametrize("heading", ["Global Invariants", "State Transitions", "Contracts"])
+def test_the_sentinel_row_the_rules_show_passes_for_an_empty_table(tmp_path, heading):
+    """Each sentinel row in the rules, filled in and put in place of the example's row, is accepted."""
+    rules = SPEC_PROMPT.read_text(encoding="utf-8").split("\n### Worked example\n")[1]
+    rows = re.findall(r"^\s*(\| — \|.*\|)$", rules, re.MULTILINE)
+    assert len(rows) == 3
+    row = rows[["Global Invariants", "State Transitions", "Contracts"].index(heading)]
+    row = re.sub(r"\{[^}]*\}", "the answer names none", row.replace("A-NNN", "A-001"))
+    section = re.search(rf"^## {heading}\n.*?(?=^---$|^## )", worked_example(), re.MULTILINE | re.DOTALL).group(0)
+    swapped = re.sub(r"^\| [A-Z]{2}-001 .*$", lambda _: row, section, flags=re.MULTILINE)
+    assert swapped != section
+    body = worked_example().replace(section, swapped)
+    code, out = _validate(tmp_path, body)
+    if heading == "Global Invariants":
+        # The transcript has an answer tagged as a placement rule, so "none" is wrong here; the row's form is not.
+        assert code == 1 and "MISSING_GI_ENTRIES" in out and "1 FAILURE" in out, out
+    else:
+        assert code == 0, out
+
+
+def test_the_prompt_keeps_failure_names_and_drops_foundrys_names():
+    text = SPEC_PROMPT.read_text(encoding="utf-8")
+    for name in ("LOCKED_QUOTE_IS_LABEL", "TYPED_ROW_PARAPHRASE", "TYPED_ROW_BAD_CITATION"):
+        assert name in text
+    found = re.findall(r"\b(?:DECOMPOSE|INSPECT|CAST|PROVE|TRACE|ASSAY|casting|castings|decompose|F\d(?:\.\d)?)\b", text)
+    assert found == []
+    assert "{{" not in text, "spec.md is inserted without filling slots"

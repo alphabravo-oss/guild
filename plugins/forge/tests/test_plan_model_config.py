@@ -4,7 +4,7 @@ Forge ships no MCP server, so its `model` option reaches it as text
 substituted into a command file. The command hands that text to code
 (`forge init --model-option '${user_config.model}'`, and the same on
 `forge amend-brief`); forge.py decides what it means and prints the model for
-the two steerable spawns: `forge:spec-reviewer` at R3.5 (`forge review-brief`)
+the two steerable spawns: `forge:spec-reviewer` in the spec review (`forge review-brief`)
 and `foundry:flow-mapper` on a brownfield run (`forge status`).
 
 What the option means is tested where it is decided, in test_forge_cli.py.

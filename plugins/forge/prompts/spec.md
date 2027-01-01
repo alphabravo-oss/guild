@@ -1,25 +1,21 @@
 
-## PHASE R3: SPEC — Generate Foundry-Ready Specification
+## Phase: spec
 
-The FINALIZATION SEQUENCE above says when each part of this phase happens. This section is the template for the spec body and the rules it is written by.
+The finalization sequence says when each part of this phase happens. This section holds the format of the spec body, one worked example, and the rules the body is written by.
 
-### SPEC FORMAT (Foundry-Compatible)
+### ID schemes
 
-The spec uses these ID schemes, which builders and checkers trace by:
-- **US-NNN**: User Stories
-- **FR-NNN**: Functional Requirements (lower-level than US)
-- **NFR-NNN**: Non-Functional Requirements
-- **AC-NNN**: Acceptance Criteria (nested under US/FR)
-- **OT-NNN**: Observable Truths (grouped by domain; one for each thing the answers say a user or test must be able to observe — there is no number to reach)
+Builders and checkers trace by these IDs:
 
-### SPEC PHILOSOPHY
+- **US-NNN**: user stories
+- **FR-NNN**: functional requirements (lower-level than US)
+- **NFR-NNN**: non-functional requirements
+- **AC-NNN**: acceptance criteria (nested under a user story or a functional requirement)
+- **OT-NNN**: observable truths (grouped by domain)
+- **GI-NNN**, **ST-NNN**, **CT-NNN**: rows of the three typed tables (`## Global Invariants`, `## State Transitions`, `## Contracts`)
+- **MS-NNN**: manual steps
 
-You know this codebase, and the spec should show it: a spec that could apply to any project is not
-finished. Every section should reference specific files, functions, patterns, and
-conventions discovered during the survey. A developer reading this spec should be able to start
-coding immediately without exploring the codebase themselves.
-
-### SPEC TEMPLATE
+### Bare format
 
 ```markdown
 ---
@@ -33,104 +29,59 @@ spec_format_version: v2.1
 
 ## Problem Statement
 
-> **Every sentence in this section ends with a `[from A-NNN]` or `[derived from A-NNN, A-NNN]` citation.** No unsourced prose.
-
-[1-3 sentences synthesized from interview, each followed by its transcript citation.] [derived from A-NNN, A-NNN]
+{one to three sentences synthesized from the interview} [derived from A-NNN, A-NNN]
 
 ## Global Invariants
 
-> **Cross-cutting rules that apply to every casting.** Each row is a direct quote from a transcript answer tagged `[ARCH_INVARIANT]` during R2, with a Locked-only `[from A-NNN]` citation. No paraphrase. Foundry decompose copies this section verbatim into every casting's `<global_invariants>` block; PROVE and TRACE enforce architectural placement against it.
-
-Each row in this table is an architectural-placement or cross-cutting invariant the user explicitly stated during the interview. Every row cites the `[ARCH_INVARIANT]`-tagged A-NNN it came from. The `applies-to` column tells downstream agents (PROBE-01, INTENT-01) which files/layers/components the invariant constrains; the `violation` column gives a concrete example of the prohibited shape so PROVE/TRACE can grep for it.
-
-| ID     | statement                                                          | applies-to                | violation                                            | citation     |
-|--------|--------------------------------------------------------------------|---------------------------|------------------------------------------------------|--------------|
-| GI-001 | "exact quoted user text describing a placement rule"               | {which files/layers}      | {concrete example of what NOT to do}                 | [from A-NNN] |
-| GI-002 | "next invariant — verbatim quote of the user's words"              | {which files/layers}      | {violation example}                                  | [from A-NNN] |
-
-**Sentinel row** (use this shape if the user gave no `[ARCH_INVARIANT]`-tagged answers in R2 — exactly one row; `A-NNN` is the answer that shows why, and the words after the dash say why in this feature's own terms):
-
-| —      | None — the user gave no explicit placement constraints.            | —                         | —                                                    | [from A-NNN reasoning — {why, from that answer}] |
-
-*(An empty or missing table is rejected, and an invented invariant is copied into every builder's prompt. The sentinel row states that none was given, so the R3.5 reviewer can check that against the transcript.)*
+| ID | statement | applies-to | violation | citation |
+|----|-----------|------------|-----------|----------|
+| GI-NNN | {the user's words, without quotation marks} | {files, layers or components} | {a concrete example of the prohibited shape} | [from A-NNN] |
 
 ---
 
 ## State Transitions
 
-> **State-machine rules the user described during the interview.** Every row cites a Locked-only `[from A-NNN]` transcript answer whose body contained the transition language. Foundry decompose propagates this section verbatim into every casting's `<state_transitions>` block; downstream Phase 7 TEST-01 derives negative-assertion targets from the `guard` column.
-
-Each row in this table is a state transition the user described ("when X happens, Y becomes Z" / "after step N, transition to step M"). `from-state` and `to-state` are state-name strings; `trigger` is the event/method/input that fires the transition; `guard` is the precondition that must hold for the transition to fire (TEST-01 will use guards as negative-assertion targets). Empty `from-state` indicates the initial state; empty `to-state` indicates a terminal state.
-
-| ID     | from-state | to-state  | trigger                       | guard                  | citation     |
-|--------|------------|-----------|-------------------------------|------------------------|--------------|
-| ST-001 | PENDING    | ACTIVE    | user confirms their email     | token has not expired  | [from A-NNN] |
-| ST-002 |            | PENDING   | POST /api/signup              | email not yet registered | [from A-NNN] |
-
-**Sentinel row** (use this shape if the transcript has no state-machine language — exactly one row, cited as above):
-
-| —      | —          | —         | None — this feature has no state transitions | —      | [from A-NNN reasoning — {why, from that answer}] |
-
-*(With no transitions the sentinel row is required: the validator rejects a heading with no table or an empty one. A row comes from a transition the user described, not from the spec's own prose; the validator rejects a row that paraphrases this section's prose as `TYPED_ROW_PARAPHRASE`.)*
+| ID | from-state | to-state | trigger | guard | citation |
+|----|------------|----------|---------|-------|----------|
+| ST-NNN | {state} | {state} | {event, method or input} | {precondition} | [from A-NNN] |
 
 ---
 
 ## Contracts
 
-> **Observable contracts the user described during the interview.** Every row cites a Locked-only `[from A-NNN]` transcript answer whose body defined the surface. Foundry decompose propagates this section verbatim into every casting's `<contracts>` block; downstream Phase 7 TEST-01 derives `hypothesis-jsonschema` strategies from the `input`/`output` cells, and the `errors` column gives TEST-01 the negative-assertion mandate surface.
-
-Each row in this table is an observable contract the user described — endpoint, function, handler, CLI command, or other observable surface. `input` and `output` describe types or shapes (e.g., `User → {token: string, expires_at: ISO8601}`); `errors` lists error codes / conditions / HTTP statuses.
-
-Note: this is the **user-stated observable contract layer**. The implementation-stated technical design (data models, internal helpers, error envelope) lives one level lower in `## Technical Design`. The two layers may overlap in subject matter; the `## Contracts` table is what the user described, the `## Technical Design` block is what the implementation will build.
-
-| ID     | surface                  | input                             | output                                            | errors                                       | citation     |
-|--------|--------------------------|-----------------------------------|---------------------------------------------------|----------------------------------------------|--------------|
-| CT-001 | POST /api/login          | {email: string, password: string} | {token: string, expires_at: ISO8601}              | 401 invalid_credentials, 429 rate_limited    | [from A-NNN] |
-| CT-002 | `report export` (CLI)    | --format json\|csv, --since DATE   | the report on stdout, exit 0                      | exit 2 unknown format, exit 3 no rows        | [from A-NNN] |
-
-**Sentinel row** (use this shape if the transcript has no observable contracts — exactly one row, cited as above):
-
-| —      | None — no observable contracts beyond internal helper signatures | —                                 | —                                                 | —                                            | [from A-NNN reasoning — {why, from that answer}] |
-
-*(With no contracts the sentinel row is required. As in `## State Transitions`, a row comes from what the user described; a paraphrase of this section's prose is rejected as `TYPED_ROW_PARAPHRASE`.)*
+| ID | surface | input | output | errors | citation |
+|----|---------|-------|--------|--------|----------|
+| CT-NNN | {endpoint, function, handler or command} | {types or shape} | {types or shape} | {codes and conditions} | [from A-NNN] |
 
 ---
 
 ## Scope
 
-> **Every bullet carries a citation.** If you can't cite a transcript answer that supports a scope item, the item doesn't belong in the spec.
-
 ### In Scope
-- [Scope item] [from A-NNN]
-- [Scope item] [derived from A-NNN, A-NNN]
+- {scope item} [from A-NNN]
 
 ### Out of Scope
-- [Exclusion] [from A-NNN — user explicitly said "not this"]
-- [Exclusion] [derived from A-NNN — user's priorities implied this was deferred]
+- {exclusion} [from A-NNN]
 
 ---
 
 ## User Stories
 
-> **Every US and every AC carries citations.** The `As a / I want / so that` narrative is Claude's synthesis of the user's answers; the citation proves the synthesis is grounded. If no transcript answer supports a User Story, the story is hallucination — delete it and ask the user.
-
 ### US-001: [Story Title] [derived from A-NNN, A-NNN]
-**As a** [user type], **I want** [action], **so that** [benefit].
+**As a** {user type}, **I want** {action}, **so that** {benefit}.
 
-**Source answers (not authoritative — navigate to the Appendix Transcript for full context):**
-- A-NNN: "short quoted fragment showing the user's relevant words"
-- A-NNN: "..."
+**Source answers** (not authoritative; the appendix has each answer in full):
+- A-NNN: "{short fragment of the answer}"
 
 **Acceptance Criteria:**
-- **AC-001** [from A-NNN]: "verbatim user words if Locked" OR [derived from A-NNN]: Claude-worded testable criterion
-- **AC-002** [from A-NNN]: "..." (error case — must be testable AND cited)
-- **AC-003** [derived from A-NNN]: ... (edge case)
+- **AC-NNN** [from A-NNN]: "{the user's words}"
+- **AC-NNN** [derived from A-NNN]: {testable criterion}
 
-**Codebase Integration** (derived from survey, not from interview — cite the survey file):
-- Extends: `services/auth.go:AuthService.CreateUser` (line ~45) — add permission check [from survey/architecture.md]
-- Follows pattern: `handlers/users.go:HandleCreateUser` — validate → service → respond [from survey/surface.md]
-- New files: `services/permissions.go` (in `services/` alongside existing service files) [derived from survey/architecture.md + A-NNN]
-- Modifies: `models/user.go:User` struct — add `Permissions []string` field [derived from A-NNN]
+**Codebase Integration** (derived from survey, not from interview):
+- Extends: {file, symbol, line, and what is added} [from survey/architecture.md]
+- Follows pattern: {file, symbol, and the pattern} [from survey/surface.md]
+- New files: {path, and what it sits beside} [derived from A-NNN + survey/architecture.md]
+- Modifies: {file, symbol, and the change} [derived from A-NNN]
 
 ### US-002: ... [derived from A-NNN]
 
@@ -138,142 +89,328 @@ Note: this is the **user-stated observable contract layer**. The implementation-
 
 ## Functional Requirements
 
-> **Locked requirements quote the user verbatim with a transcript citation. Flexible requirements cite the source answer but may be Claude-worded. Informational items are background context only.**
-
 ### Locked (implement exactly as specified — direct quotes from transcript)
 
-- **FR-001** [from A-NNN]: "exact quoted user text — the user's literal words, not a paraphrase"
-  - Maps to: US-001
-  - Claude's gloss (for reading convenience only, not authoritative): [optional short restatement; never the only place the decision is stated]
-- **FR-00N** [from A-NNN]: [what was being decided, in a few words]: "the description of the option the user picked, quoted from Q-NNN — the sentence that states the decision, not the option's label"
-  - Maps to: US-001
-- **FR-002** [from A-NNN]: "..."
-  - Maps to: US-001, US-002
+- **FR-NNN** [from A-NNN]: {what was being decided, in a few words}: "{the words that state the decision}"
+  - Maps to: US-NNN
+  - **Claude's gloss** (not authoritative): {short restatement}
 
 ### Flexible (Claude's discretion on approach)
 
-- **FR-NNN** [derived from A-NNN]: [Claude-worded requirement — user described the WHAT but not the HOW]
+- **FR-NNN** [derived from A-NNN]: {requirement in Claude's words}
   - Maps to: US-NNN
-  - Source answer: "relevant quoted fragment from A-NNN for traceability"
+  - **Source answers** (not authoritative): A-NNN: "{fragment of the answer}"
 
 ### Informational (context, not requirements)
 
-- [Background fact from user] [from A-NNN]
-- [Research finding from R1.5] [from reality.md Research Findings]
+- {background fact} [from A-NNN]
+- {research finding} [from reality.md Research Findings]
 
 ## Non-Functional Requirements
 
-Same Locked/Flexible/Informational structure as Functional Requirements. Every Locked NFR quotes the user.
+### Locked (implement exactly as specified — direct quotes from transcript)
 
-- **NFR-001** [from A-NNN]: "exact quoted measurable metric from user"
+- **NFR-NNN** [from A-NNN]: "{the words that state the measurable requirement}"
+
+### Flexible (Claude's discretion on approach)
+
+- **NFR-NNN** [derived from A-NNN]: {requirement in Claude's words}
+
+### Informational (context, not requirements)
+
+- {background fact} [from A-NNN]
 
 ---
 
 ## Technical Design
 
-> **Every design decision in this section must cite EITHER a transcript answer (if the user made the decision) OR a survey file (if the decision is inherited from codebase reality).** Claude's aesthetic preferences are not a valid source. If a decision has no transcript or survey backing, it does not go in the spec — it's Claude filling silence.
-
 ### Data Model Changes
 
 **Current state** (from survey):
-[Existing model/schema that will be modified, with file path] [from survey/data.md]
+- {existing model or schema, with its file path} [from survey/data.md]
 
 **Proposed changes:**
-- [Change 1] [from A-NNN — user specified] OR [derived from A-NNN — user described the behavior and this is the minimal schema]
-- [Change 2] [from A-NNN]
-- Migration strategy: [additive | breaking | rolling] [from A-NNN]
+- {change} [from A-NNN]
+- Migration strategy: {additive, breaking or rolling} [from A-NNN]
 
 ### API Design
 
 **New endpoints:**
 | Method | Path | Handler | Request Body | Response | Auth | Source |
-|--------|------|---------|-------------|----------|------|--------|
-| POST   | /api/... | `handlers/...` | `{...}` | 201: `{...}` | Required | [from A-NNN] |
+|--------|------|---------|--------------|----------|------|--------|
+| {method} | {path} | {handler} | {shape} | {status and shape} | {required or not} | [from A-NNN] |
 
 **Modified endpoints:**
-- [Endpoint + what changes] [from A-NNN] [from survey/surface.md]
+- {endpoint, and what changes} [from A-NNN]
 
-**Pattern to follow:**
-- [Reference a specific existing endpoint as the template] [from survey/surface.md + A-NNN if user chose to match]
+**Pattern to follow** (from survey):
+- {existing endpoint used as the template} [from survey/surface.md]
 
 ### Architecture
 
 **Component diagram:**
-[How new components fit into existing architecture — reference actual packages] [from survey/architecture.md, decisions from A-NNN]
+- {how the new parts fit into the existing packages} [derived from A-NNN + survey/architecture.md]
 
 **Dependency flow:**
-[What depends on new code, what new code depends on — reference specific imports] [from survey/architecture.md + A-NNN]
+- {what depends on the new code, and what the new code depends on} [derived from A-NNN + survey/architecture.md]
 
 ### Error Handling
 
 **Pattern to follow** (from survey):
-[Reference the actual error handling pattern in the codebase] [from survey/architecture.md]
+- {the codebase's error handling, with a file that shows it} [from survey/architecture.md]
 
 **Error cases for this feature:**
 | Scenario | HTTP Status | Error Code | Message | Source |
 |----------|-------------|------------|---------|--------|
-| ... | 400 | VALIDATION_ERROR | "..." | [from A-NNN] |
-| ... | 409 | CONFLICT | "..." | [from A-NNN] |
+| {scenario} | {status} | {code} | {message} | [from A-NNN] |
 
 ---
 
 ## File Change Map
 
-Exactly which files are touched and what happens in each. **Every row cites the transcript answer or survey file that justifies the change.**
-
 ### Modified Files
 | File | What Changes | Lines/Functions Affected | Source |
-|------|-------------|------------------------|--------|
-| `models/user.go` | Add Permissions field to User struct | `User` struct (~L15) | [from A-NNN — user said "users need roles"] [from survey/data.md] |
-| `services/auth.go` | Add permission check to CreateUser | `CreateUser()` (~L45) | [derived from A-NNN — user specified RBAC] |
+|------|--------------|--------------------------|--------|
+| {path} | {change} | {symbol and line} | [derived from A-NNN] |
 
 ### New Files
 | File | Purpose | Pattern Source | Source |
-|------|---------|---------------|--------|
-| `services/permissions.go` | Permission CRUD service | Follows `services/users.go` pattern | [derived from A-NNN + survey/architecture.md] |
-| `handlers/permissions.go` | Permission API handlers | Follows `handlers/users.go` pattern | [derived from A-NNN + survey/surface.md] |
+|------|---------|----------------|--------|
+| {path} [NEW] | {purpose} | {existing file it follows} | [derived from A-NNN + survey/architecture.md] |
 
 ---
 
 ## Observable Truths
 
-These are verification targets for foundry's INSPECT/ASSAY phases. Each must be (a) independently verifiable by reading code or running a test AND (b) traceable to a transcript answer that justifies why it's a truth worth observing.
-
-> **Every OT cites a transcript answer.** An Observable Truth with no transcript source is testable but anchored to nothing the user wanted, so it measures the wrong thing. Write one for each observable thing the answers call for, and no more: there is no count to reach per domain. If something should be observable and no answer supports it, ask the user; do not invent it.
-
 ### Domain: [domain-name]
-- **OT-001** [from A-NNN]: [user-perspective verifiable statement — e.g., "A user with 'admin' role can access GET /api/admin"]
-- **OT-002** [from A-NNN]: [error case]
-- **OT-003** [derived from A-NNN]: [edge case the user's answer implied]
-- **OT-004** [derived from A-NNN, A-NNN]: [integration truth]
-- **OT-005** [from A-NNN]: [data truth]
+- **OT-NNN** [from A-NNN]: {statement a user or a test can verify}
+- **OT-NNN** [derived from A-NNN]: {error or edge case}
 
 ### Domain: [domain-name-2]
-- **OT-006** [from A-NNN]: ...
+- **OT-NNN** [from A-NNN]: {statement a user or a test can verify}
 
 ---
 
 ## Manual Steps
 
-> **What a person does, and a build does not.** A builder can change this repository and run commands in it. A step that needs an administrator of another system, a credential, an approval or a production console goes here, and so does a requirement about how the work is delivered (commit order, pull requests, deploys). trowel does not build or judge this section; it carries it into its report for the person. Do not put a step here to avoid deciding it: only what the user said a person will do, or what the cold read showed no build can do and the user chose to keep.
-
-- **MS-001** [from A-NNN]: [who does what, and when relative to the build: before it can start, or after it lands]
-
-When there are none, write this one line and nothing else:
-
-None — everything in this spec can be built and checked in the repository.
+- **MS-NNN** [from A-NNN]: {who does what, and whether before the build starts or after it lands}
 
 ---
 
 ## Build Order
 
-> **Write an order here only when someone asked for one.** A builder takes every ordering in a spec as binding: a chain of phases that each depend on the one before reads as "this cannot be split or run in parallel", and the whole spec is then built by one builder however large it is. Do not add phases or sequencing of your own: the builder plans the work from the requirements and the code, and does it better with the code in front of it.
+- {requirement or piece of work} needs {requirement or piece of work} first [from A-NNN]
 
-List only dependencies the user stated in an answer, or a source document states, one per line, each naming what needs what and citing where it was said:
+---
 
-- [US-002 | FR-007 | the migration] needs [US-001 | FR-003 | the new table] first [from A-NNN]
+## Test Strategy
 
-A list the user or a document merely presented in some order is not a dependency. When no order was stated, write this one line and nothing else:
+**Existing test patterns** (from survey):
+- Unit tests: {framework, style, and a file that shows it}
+- Integration tests: {framework, style, and a file that shows it}
+- Fixtures: {where test data lives and how it is loaded}
+
+**Tests to write for this feature:**
+| Test File | Tests | Type |
+|-----------|-------|------|
+| {path} | {what it covers} | {unit or integration} |
+
+**Coverage target:** {the project's existing standard, from the survey}
+
+---
+
+## Codebase References
+
+| Reference | Why It Matters | Source |
+|-----------|----------------|--------|
+| {file and symbol} | {why this spec depends on it} | [from survey/architecture.md] |
+```
+
+### Worked example
+
+The feature, the codebase and the answers below are invented: a tool library whose members can cancel a reservation.
+
+```markdown
+---
+spec_format_version: v2.1
+---
+
+# Specification: cancel a reservation
+
+> Generated by Forge | Survey: 4 agents | Interview: 7 rounds
+> Date: 2026-03-02T10:15:00Z
+
+## Problem Statement
+
+A member who cannot collect a reserved tool has no way to cancel, so the tool stays on the shelf while other members want it. [from A-001] Members will cancel their own reservations over the API, up to the pickup time. [derived from A-001, A-002]
+
+## Global Invariants
+
+| ID | statement | applies-to | violation | citation |
+|----|-----------|------------|-----------|----------|
+| GI-001 | Whether a member may cancel is decided in the reservations service. | `app/routes/`, `app/services/reservations.py` | a route handler that compares the pickup time with the clock | [from A-004] |
+
+---
+
+## State Transitions
+
+| ID | from-state | to-state | trigger | guard | citation |
+|----|------------|----------|---------|-------|----------|
+| ST-001 | reserved | cancelled | the member cancels the reservation | the pickup time has not been reached | [from A-002] |
+
+---
+
+## Contracts
+
+| ID | surface | input | output | errors | citation |
+|----|---------|-------|--------|--------|----------|
+| CT-001 | POST /reservations/{id}/cancel | the reservation's id in the path, no body | the reservation, with status cancelled | 404 not the member's own reservation, 409 pickup time has passed | [from A-005] |
+
+---
+
+## Scope
+
+### In Scope
+- Cancelling one's own reservation over the API. [from A-001]
+- The column that keeps the time of cancellation. [from A-005]
+
+### Out of Scope
+- The cancel button, which the app team adds later. [from A-001]
+- Notifying anyone of a cancellation, and a waiting list. [from A-006]
+
+---
+
+## User Stories
+
+### US-001: Cancel my reservation [derived from A-001, A-002]
+**As a** member, **I want** to cancel a reservation I cannot use, **so that** somebody else can borrow the tool.
+
+**Source answers** (not authoritative; the appendix has each answer in full):
+- A-001: "I want members to cancel it themselves over the API."
+- A-004: "The route only passes the request on."
+
+**Acceptance Criteria:**
+- **AC-001** [derived from A-002, A-005]: before the pickup time, `POST /reservations/{id}/cancel` by the member who holds the reservation returns 200 with `status` `cancelled` and `cancelled_at` set.
+- **AC-002** [derived from A-003]: at the pickup time and after it, the same request returns 409, and the reservation keeps its status and an empty `cancelled_at`.
+- **AC-003** [derived from A-005]: the request for another member's reservation returns 404, and that reservation is unchanged.
+- **AC-004** [from A-005]: "Cancelling a reservation that is already cancelled returns it unchanged."
+
+**Codebase Integration** (derived from survey, not from interview):
+- Extends: `app/services/reservations.py:ReservationService` (line 31), one new method `cancel` [from survey/architecture.md]
+- Follows pattern: `app/routes/reservations.py:get_reservation` (line 48), which looks up by member and answers 404 [from survey/surface.md]
+- New files: `migrations/0012_reservation_cancelled_at.sql` [NEW], beside the existing migrations [derived from A-005 + survey/data.md]
+- Modifies: `app/models/reservation.py:Reservation` (line 12), one new field `cancelled_at` [derived from A-005]
+
+---
+
+## Functional Requirements
+
+### Locked (implement exactly as specified — direct quotes from transcript)
+
+- **FR-001** [from A-002]: until when a member may cancel: "A member can cancel their own reservation at any moment before its pickup time, and the tool is free for others at once."
+  - Maps to: US-001
+- **FR-002** [from A-003]: a late request: "A cancel request at or after the pickup time is refused with 409, and the reservation stays as it is."
+  - Maps to: US-001
+  - **Claude's gloss** (not authoritative): the pickup time itself already counts as late.
+- **FR-003** [from A-005]: somebody else's reservation: "The route answers 404 for a reservation that is not the member's own, as the read route does"
+  - Maps to: US-001
+- **FR-004** [from A-005]: a second request: "Cancelling a reservation that is already cancelled returns it unchanged."
+  - Maps to: US-001
+
+### Flexible (Claude's discretion on approach)
+
+- **FR-005** [derived from A-002]: the availability search leaves cancelled reservations out when it decides whether a tool is free.
+  - Maps to: US-001
+  - **Source answers** (not authoritative): A-002: "the tool is free for others at once"
+
+### Informational (context, not requirements)
+
+- The service runs on Python 3.13 with FastAPI and PostgreSQL 17. [from A-AUTO-001]
+
+## Non-Functional Requirements
+
+### Locked (implement exactly as specified — direct quotes from transcript)
+
+- **NFR-001** [from A-005]: "The time of cancellation is kept in a new nullable column, cancelled_at, so existing rows need no change."
+
+---
+
+## Technical Design
+
+### Data Model Changes
+
+**Current state** (from survey):
+- `reservations` has `id`, `tool_id`, `member_id`, `pickup_at` and `status`, mapped in `app/models/reservation.py`; `status` is text and holds `reserved` or `collected`. [from survey/data.md]
+
+**Proposed changes:**
+- A nullable timestamp column `cancelled_at`. [from A-005]
+- The value `cancelled` for `status`. [from A-005]
+- Migration strategy: additive [from A-005]
+
+### API Design
+
+**New endpoints:**
+| Method | Path | Handler | Request Body | Response | Auth | Source |
+|--------|------|---------|--------------|----------|------|--------|
+| POST | `/reservations/{id}/cancel` | `app/routes/reservations.py:cancel_reservation` | none | 200: the reservation | Required | [from A-005] |
+
+**Pattern to follow** (from survey):
+- `app/routes/reservations.py:get_reservation`, which takes the member from the session and returns the reservation schema. [from survey/surface.md]
+
+### Architecture
+
+**Component diagram:**
+- The route calls `ReservationService.cancel`, which checks the pickup time and writes the change. [derived from A-004 + survey/architecture.md]
+
+**Dependency flow:**
+- `app/routes/reservations.py` depends on `app/services/reservations.py`, which depends on `app/models/reservation.py`, as today. [from survey/architecture.md]
+
+### Error Handling
+
+**Pattern to follow** (from survey):
+- Services raise the exceptions of `app/errors.py`, and the handler registered in `app/main.py` turns each into a status and a code. [from survey/architecture.md]
+
+**Error cases for this feature:**
+| Scenario | HTTP Status | Error Code | Message | Source |
+|----------|-------------|------------|---------|--------|
+| the pickup time has been reached | 409 | CONFLICT | The pickup time has passed. | [from A-003] |
+| not the member's own reservation | 404 | NOT_FOUND | Reservation not found. | [from A-005] |
+
+---
+
+## File Change Map
+
+### Modified Files
+| File | What Changes | Lines/Functions Affected | Source |
+|------|--------------|--------------------------|--------|
+| `app/models/reservation.py` | the field `cancelled_at` | `Reservation` (line 12) | [from A-005] |
+| `app/services/reservations.py` | the method `cancel`; availability leaves cancelled reservations out | `ReservationService` (line 31), `is_available` (line 74) | [derived from A-002, A-004] |
+| `app/routes/reservations.py` | the cancel route | after `get_reservation` (line 48) | [from A-005] |
+| `tests/test_reservations.py` | the tests listed in Test Strategy | end of file | [derived from A-002, A-003, A-005] |
+
+### New Files
+| File | Purpose | Pattern Source | Source |
+|------|---------|----------------|--------|
+| `migrations/0012_reservation_cancelled_at.sql` [NEW] | adds the column | `migrations/0011_tool_notes.sql` | [derived from A-005 + survey/data.md] |
+
+---
+
+## Observable Truths
+
+### Domain: cancelling
+- **OT-001** [derived from A-002]: after a member cancels, another member can reserve the same tool for the same time.
+- **OT-002** [derived from A-003]: a member who cancels after the pickup time gets 409 and still sees the reservation as reserved.
+- **OT-003** [derived from A-005]: a member cannot learn from the cancel route whether another member's reservation exists.
+
+---
+
+## Manual Steps
+
+- **MS-001** [from A-007]: the administrator runs the migration on production by hand, after the build lands and before the release goes out.
+
+---
+
+## Build Order
 
 None — no build order was requested; the builder plans its own.
 
@@ -282,99 +419,94 @@ None — no build order was requested; the builder plans its own.
 ## Test Strategy
 
 **Existing test patterns** (from survey):
-- Unit tests: [e.g., "Table-driven tests in services/users_test.go — follow this pattern"]
-- Integration tests: [e.g., "Uses testcontainers for Postgres in tests/integration/"]
-- Fixtures: [e.g., "Test data in testdata/ directory, loaded via helpers.LoadFixture()"]
+- Unit tests: pytest functions against the service with a fixed clock, as in `tests/test_opening_hours.py`
+- Integration tests: FastAPI's test client against a PostgreSQL container, as in `tests/test_reservations.py`
+- Fixtures: `tests/conftest.py` builds members, tools and reservations
 
 **Tests to write for this feature:**
 | Test File | Tests | Type |
 |-----------|-------|------|
-| `services/permissions_test.go` | CRUD operations, validation, edge cases | Unit |
-| `handlers/permissions_test.go` | HTTP status codes, auth, validation | Unit |
-| `tests/integration/permissions_test.go` | Full flow with real DB | Integration |
+| `tests/test_reservations.py` | cancel before, at and after the pickup time; another member's reservation; a second cancel; the tool is free again | Integration |
 
-**Coverage target:** [Based on existing project standards from survey]
+**Coverage target:** every status a route can return has a test, as the existing routes have. Run with `uv run pytest tests/test_reservations.py`.
 
 ---
 
 ## Codebase References
 
-Key files, functions, and patterns from the survey that inform this spec:
-
 | Reference | Why It Matters | Source |
-|-----------|---------------|--------|
-| `models/user.go:User` | Struct being extended with permissions | [from survey/data.md] |
-| `handlers/users.go:HandleCreateUser` | Pattern template for new handlers | [from survey/surface.md] |
-| `services/users.go:UserService` | Pattern template for new service | [from survey/architecture.md] |
-| `middleware/auth.go:RequireAuth` | Where permission checks plug in | [from survey/architecture.md] |
-| `tests/integration/users_test.go` | Pattern template for integration tests | [from survey/architecture.md] |
+|-----------|----------------|--------|
+| `app/services/reservations.py:ReservationService` | the service that decides and writes the cancellation | [from survey/architecture.md] |
+| `app/routes/reservations.py:get_reservation` | the pattern for the new route | [from survey/surface.md] |
+| `app/errors.py` | the exceptions behind 404 and 409 | [from survey/architecture.md] |
 ```
 
-**The body ends at `## Codebase References`. You do not write the appendix.** `forge appendix` puts the whole of `transcript.md` under the body as `## Appendix: Interview Transcript (EMBEDDED VERBATIM)`, and `forge validate` refreshes it before the gate runs, so it always holds every answer, including the ones the cold read and the review add. Every `[from A-NNN]` in the body resolves to an answer block there; builders and checkers read the spec and the transcript as one document.
+### Rules for the body
 
-### SPEC WRITING RULES
+1. **Copy the example's shape, not its rows.** Take the headings, labels and table headers from the bare format as they stand, because the validator and the builders find parts of a spec by that text. Every row comes from this session: a row carried over from the example is a requirement nobody asked for.
+2. **Fill every slot or leave its line out.** A slot is text in `{...}`, or the bracketed or dotted placeholder in a heading. Left in the spec, it reads as a requirement with no content.
+3. **Show that you know this codebase.** Name the files, functions, patterns and conventions the survey found in every section they bear on, so that a developer can start coding without exploring first. A spec that could apply to any project is not finished.
+4. **Keep the Problem Statement to one to three sentences**, synthesized from the interview, because the sections after it hold the detail.
+5. **Give every user story two or more testable acceptance criteria**, at least one of them an error or edge case, because a story with only its happy path leaves the failure for the builder to decide.
+6. **Write each criterion so that it can be verified:** a specific HTTP status, a specific behavior. "Works correctly" cannot be checked.
+7. **Synthesize the `As a / I want / so that` line from the user's answers.** The wording is yours, and the story's citation shows what it rests on.
+8. **In Codebase Integration, name files that exist**, with line numbers from the survey, so that the builder opens the right place.
+9. **Structure Non-Functional Requirements like Functional Requirements**, as Locked, Flexible and Informational, because a builder treats the three kinds the same way in both sections.
+10. **In Technical Design, show the current state and the proposed change**, since a change can only be checked against what was there.
+11. **Follow the project's existing error handling**, and name the example you follow, so that the new code fails the way the rest does.
+12. **List every file that will be modified or created in the File Change Map**, and what happens in each, because the builder plans its work from it.
+13. **Write one Observable Truth for each thing the answers say a user or test must be able to observe**, including the error cases. State it from the user's side, so that reading the code or running a test can verify it. There is no number to reach: a truth no answer calls for measures something the user did not want.
+14. **Put in Manual Steps what a person does and a build does not.** A builder can change this repository and run commands in it. A step that needs an administrator of another system, a credential, an approval or a production console goes here, and so does a requirement about how the work is delivered (commit order, pull requests, deploys). trowel does not build or judge this section; it carries it into its report for the person. So it holds only what the user said a person will do, or what the cold read showed no build can do and the user chose to keep; it is no place to avoid a decision. Say for each step whether it comes before the build can start or after it lands. When there are none, the section is this one line: `None — everything in this spec can be built and checked in the repository.`
+15. **Fill Build Order as "Build order" in the finalization sequence says**: one line for each dependency somebody stated, or the one line the worked example shows.
+16. **Base the Test Strategy on the project's own test patterns**, and name each test file to create or extend, so that the new tests run with the old ones. Verification commands belong here. Write each as it is typed from the repository root, with its directory when it runs somewhere else (`cd platform && npm run test:ui`), so that a builder runs it where it works.
 
-1. Every US has 2 or more testable ACs, at least one of them an error or edge case
-2. Every AC must be verifiable (not "works correctly" — specific HTTP status, specific behavior)
-3. Every "Codebase Integration" section references files that exist, with line numbers from the survey
-4. The File Change Map lists every file that will be modified or created
-5. Observable Truths must be user-perspective, verifiable, and include error cases
-6. The Build Order section holds only dependencies someone stated, each cited; verification commands belong in Test Strategy. Write each command as it is typed from the repository root, with its directory when it runs somewhere else (`cd platform && npm run test:ui`), so a builder runs it where it works
-7. Test strategy must reference actual test patterns and name specific test files to create
-8. Technical Design must show current state AND proposed changes (not just proposed)
-9. Error handling must follow the project's existing pattern (reference specific examples)
-10. No placeholder text: the template's example rows and `{...}` slots are replaced by this feature's own content, or the row is left out
+### Verbatim-fidelity rules
 
-### VERBATIM-FIDELITY RULES (HARD CONSTRAINTS)
+The transcript is the source of truth, and the spec is an index over it, arranged in sections a builder can use. `forge appendix` puts the whole transcript under the body, so every `[from A-NNN]` resolves inside the spec and a builder, a checker or a person needs no other file. `forge validate` checks quotes and citations in code, and a spec that fails cannot be finalized: fix the spec, or go back to the interview when an answer is missing.
 
-The validator checks these in code. If one fails, the spec cannot be finalized: go back to the interview or fix the spec.
+The forms of a citation:
 
-**Core principle:** the transcript is the source of truth. The spec is an index over the transcript organized into structured sections foundry can consume. **Every bullet, table row, requirement, Observable Truth, file change, manual step and build-order line in the spec traces to a transcript answer or to a survey file.** A line with no source is something nobody said, and a builder cannot tell it from what the user decided.
+- `[from A-NNN]`: direct; the item quotes or restates one answer
+- `[from A-NNN, A-NNN]`: direct, from several answers
+- `[derived from A-NNN]`: worded by Claude and grounded in the answer (Flexible requirements, user stories and the like)
+- `[from survey/{file}.md]`: from the codebase survey, not the interview
+- `[derived from A-NNN + survey/{file}.md]`: the user's decision combined with what the codebase has
+- `[from reality.md Research Findings]`: from online research
 
-**Citation syntax:**
-- `[from A-NNN]` — direct; the item quotes or restates a single transcript answer
-- `[from A-NNN, A-NNN]` — direct synthesis of multiple answers
-- `[derived from A-NNN]` — Claude-worded item grounded in the user's answer (used for Flexible requirements, synthesized User Stories, etc.)
-- `[from survey/{file}.md]` — the item comes from codebase survey reality, not the interview
-- `[derived from A-NNN + survey/{file}.md]` — user decision combined with codebase reality
-- `[from reality.md Research Findings]` — item comes from R1.5 online research
-
-**Rules:**
-
-11. **Every Locked FR, NFR, AC, and GI contains a double-quoted string that is a byte-identical substring of some A-NNN answer in `transcript.md`, or of what that answer accepted.** When the answer picked an option, the quote may come from that option's line in the Q-NNN block of the same number; when it accepted a block of defaults, from the default's sentence in that Q-NNN. Text of an option the user did not pick is never quotable. **The quote must state the decision by itself.** A quote that is only an option label ("As the card says", "Accept all", "Yes, approve it") is not a requirement: a builder reading it cannot tell what to build, and the validator rejects it as `LOCKED_QUOTE_IS_LABEL`. Quote the option's description. Not a paraphrase, not a close approximation, not "in other words" — the user's literal words inside quotes. If you cannot find a quotable answer for a requirement you believe is Locked, either (a) re-classify it as Flexible, or (b) ask the user the missing question before finalizing. Never invent the quote.
-
-    **Words a later answer replaced are not requirements.** Where the transcript has a `**Replaces:** A-NNN — "..."` line, write the requirement from the later answer and cite the later answer; do not quote the replaced words, do not restate them, and do not add a note that they were replaced.
-
-12. **Every item in the spec carries a citation marker** using the syntax above. This applies to:
+17. **Give every item a citation.** An item with no source is something nobody said, and a builder cannot tell it from what the user decided; remove it, or ask the user and cite the answer. A user story that no answer supports is deleted, and the user is asked. A preference of yours is not a source. This covers:
     - Problem Statement sentences
-    - Scope bullets (In Scope, Out of Scope)
-    - User Stories (each US gets a citation; each AC gets a citation)
+    - Scope bullets
+    - user stories, and each acceptance criterion
     - Codebase Integration lines
-    - Functional Requirements (Locked, Flexible, Informational)
-    - Non-Functional Requirements
-    - Observable Truths
-    - Technical Design decisions (Data Model, API Design, Architecture, Error Handling rows)
+    - Functional and Non-Functional Requirements (Locked, Flexible, Informational)
+    - Technical Design decisions, including table rows
     - File Change Map rows
-    - Manual Steps (MS-NNN) and Build Order lines
+    - Observable Truths
+    - Manual Steps and Build Order lines
     - Codebase References
-    - Global Invariants (GI-NNN)
-    An item with no citation is removed, or backed by a follow-up question to the user.
+    - rows of the three typed tables
+18. **Quote the user's own words in every Locked item.** A Locked FR, NFR or AC holds a double-quoted string, and a GI row holds its statement cell, that is a byte-identical part of some answer in `transcript.md` or of what that answer accepted. A paraphrase puts your reading in place of the decision.
+    - **Where the quote may come from.** When the answer picked an option, from that option's line in the Q-NNN block of the same number; when it accepted a block of defaults, from the default's sentence in that Q-NNN. The text of an option the user did not pick is not quotable, because the user turned it down.
+    - **The quote states the decision by itself.** An option's label alone ("As the card says", "Accept all") does not tell a builder what to build, and the validator rejects it as `LOCKED_QUOTE_IS_LABEL`. Quote the option's description, and put what was being decided in a few words before it.
+    - **When no answer holds the words**, make the item Flexible, or ask the user the missing question before finalizing. An invented quote would be built as the user's decision.
+19. **Write a requirement from the latest answer.** Where the transcript has a `**Replaces:** A-NNN — "..."` line, cite the later answer and leave the replaced words out, with no note that they were replaced: a spec that holds both gives the builder two decisions.
+20. **Let the quote carry the meaning, not the gloss.** A gloss is for reading convenience and is labelled `**Claude's gloss** (not authoritative)`. If a reader needs it to know what to build, the quote is the wrong one: choose another as the rule on Locked quotes says.
+21. **Keep survey and research citations to the sections that describe what exists.** `[from survey/{file}.md]` on its own belongs in Technical Design, Codebase Integration, Codebase References and the File Change Map, and `[from reality.md Research Findings]` in Informational items. Everywhere else an item needs an answer: the survey says what is there, and the user says what to build. A requirement that cites only a survey file was inferred from the code, so find the answer behind it or delete it.
+22. **Return to the interview when the transcript has fewer than three answers.** That is too little to quote or cite a spec from, and the validator refuses it.
 
-13. **The `## Global Invariants` table is filled from transcript answers tagged `[ARCH_INVARIANT]` during R2**, one row each. If no answers were tagged, write the sentinel row ("None — the user gave no explicit placement constraints"). An invariant nobody stated is copied into every builder's prompt as a hard constraint, so do not write one.
+### Rules for the typed tables
 
-14. **Claude's gloss is not authoritative, and never carries the meaning.** If a reader needs the gloss to know what to build, the quote is the wrong quote: replace it under rule 11. If you include a gloss after a quoted Locked item for reading convenience, label it "Claude's gloss (not authoritative)". The quote is the requirement; the gloss is navigation.
+Each of `## Global Invariants`, `## State Transitions` and `## Contracts` is required and holds a table, because builders receive the rows as they are written and the spec review and later checks cite them.
 
-15. **Survey citations (`[from survey/{file}.md]`) are allowed for Technical Design, Codebase Integration, Codebase References and File Change Map only, and `[from reality.md ...]` for Informational items only.** These sections describe codebase reality (the survey found it, not the user). Every other section must have a transcript citation — if a User Story or Observable Truth is citing only a survey file with no user input backing it, that's Claude deciding what the user wants based on what the codebase looks like. That's exactly the drift this rule exists to prevent. Reality tells you what's there; the user tells you what to build. Conflate them and you build things nobody asked for.
+23. **Take each row from what the user described.** Walk the transcript for it and write one row for each thing you find. A row made from the spec's own prose proves nothing, and the validator rejects one that paraphrases its section as `TYPED_ROW_PARAPHRASE`.
+24. **Cite each row as `[from A-NNN]`**, one answer the user gave. `[derived from ...]`, a survey file, research and an A-AUTO-NNN entry are rejected as `TYPED_ROW_BAD_CITATION`, because builders take a row as the user's decision. Facts from the survey go in Technical Design.
+25. **Global Invariants** holds the cross-cutting rules about where code lives: one row for each rule in an answer tagged `[ARCH_INVARIANT]`. `statement` is the user's words, with no quotation marks around them, since the validator looks for the cell's exact text in the answer. `applies-to` names the files, layers or components the rule constrains. `violation` is a concrete example of the prohibited shape, so that a checker can search the code for it. Every builder gets these rows as hard constraints, whatever part it builds, so an invented one constrains all of them.
+26. **State Transitions** holds the state changes the user described ("when X happens, Y becomes Z", "after step N, transition to step M"). `from-state` and `to-state` are state names; an empty `from-state` is the initial state and an empty `to-state` a terminal one. `trigger` is the event, method or input that fires the transition. `guard` is what has to hold for it to fire, and tests are written from it to show that the transition is refused otherwise.
+27. **Contracts** holds the surfaces the user described: endpoints, functions, handlers, CLI commands, anything observable from outside. `input` and `output` give types or shapes (`{token: string, expires_at: ISO8601}`), and `errors` lists codes, conditions or HTTP statuses; tests are written from all three. This table is what the user stated and Technical Design is what the implementation will build, so keep them apart even where they cover the same subject.
+28. **Give an empty table exactly one sentinel row**, which states that the user gave none. The validator rejects an empty or missing table, and the spec review can hold the statement against the transcript. Its citation names the answer that shows why, and the words after the dash say why in this feature's own terms. `[from survey reasoning — ...]` is accepted too, because the row records an absence and not a decision. The three rows, in the order of the tables:
 
-16. **Survey-only citations on requirements are a red flag.** If a Locked or Flexible requirement cites `[from survey/...]` with no transcript answer, that's Claude inferring a requirement from the codebase rather than from the user. Treat as hallucination: either find a user answer or delete the requirement.
-
-17. **If the transcript is empty or has fewer than 3 Q/A pairs, the spec cannot be finalized.** An interview with zero captured answers cannot produce a Locked requirement or a properly-cited spec. Go back to R2.
-
-18. **The whole of `transcript.md` is embedded in the final spec as `## Appendix: Interview Transcript`, and code puts it there**: `forge appendix` after the body is written, and `forge validate` again before the gate. This makes the spec self-contained: builders, checkers and human reviewers resolve every citation without opening another file. Do not write, edit or shorten the appendix yourself.
-
-19. **Synthesize the `## State Transitions` table from transcript at R3.** Walk the transcript for state-machine language ("when X happens, Y becomes Z"; "after step N, transition to step M"; "transitions from STATE_A to STATE_B"). One row per identified transition; ID format `ST-NNN`; `from-state` / `to-state` are state-name strings; `trigger` is the event/method/input that fires the transition; `guard` is the precondition; `citation` is `[from A-NNN]` (the A-NNN whose body contains the transition language). If no transcript-grounded transitions exist, write the documented sentinel row. A row comes from a transition the user described, not from the spec's own prose; the validator rejects a row that paraphrases the section's prose (`TYPED_ROW_PARAPHRASE`). The spec reviewer and Foundry's test and intent checks read this table, so it is required.
-
-20. **Synthesize the `## Contracts` table from transcript at R3.** Walk the transcript for surface-defining language (function names, endpoints, handlers, CLI commands, observable signatures). One row per identified surface; ID format `CT-NNN`; `surface` is the endpoint/function/handler name; `input` / `output` describe shapes or types; `errors` lists error codes / conditions / HTTP statuses; `citation` is `[from A-NNN]`. If no transcript-grounded contracts exist, write the documented sentinel row. As in rule 19, a row comes from what the user described. This table is what the user stated; `## Technical Design` is what the implementation will build; keep them apart. Required.
-
-21. **Citation form is Locked-only in typed-section rows.** Every row in `## Global Invariants`, `## State Transitions`, and `## Contracts` cites `[from A-NNN]` where A-NNN is an answer the user gave (not a survey file, not R1.5 research, not A-AUTO-NNN), and never `[derived from A-NNN]`. Survey-derived facts go in `## Technical Design` prose, never in typed tables. Sentinel rows are the one exception — their citation may be `[from A-NNN reasoning]` or `[from survey reasoning]` because they document the absence of the row, not the row itself. The validator enforces this via `TYPED_ROW_BAD_CITATION`.
-
+    ```markdown
+    | — | None — the user gave no explicit placement constraints. | — | — | [from A-NNN reasoning — {why, from that answer}] |
+    | — | — | — | None — this feature has no state transitions | — | [from A-NNN reasoning — {why, from that answer}] |
+    | — | None — no observable contracts beyond internal helper signatures | — | — | — | [from A-NNN reasoning — {why, from that answer}] |
+    ```

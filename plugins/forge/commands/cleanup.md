@@ -4,13 +4,13 @@ allowed-tools: ["Bash(rm:*)", "Bash(ls:*)", "AskUserQuestion"]
 disable-model-invocation: "true"
 ---
 
-# Forge Cleanup Command
+# Forge cleanup command
 
-Remove all Forge interview state files to reset the plugin state.
+Remove Forge interview state files to reset the plugin state.
 
-## STEP 1: CHECK FOR STATE FILES
+## Step 1: check for state files
 
-First, check what state files exist:
+Check what state files exist:
 
 ```bash
 ls -la forge-specs/*/state.md 2>/dev/null || echo "NO_STATE_FILES"
@@ -22,23 +22,23 @@ Also check for survey data:
 ls -d forge-specs/*/survey/ 2>/dev/null || echo "NO_SURVEY_DATA"
 ```
 
-## STEP 2: HANDLE RESULTS
+## Step 2: handle the results
 
-### If NO state files exist:
+### If no state files exist
 
 Tell the user:
 
 > No Forge state files found. Nothing to clean up.
 
-Then STOP.
+Then stop, because no interview is in progress.
 
-### If state files exist:
+### If state files exist
 
-List the files that will be deleted, then ask the user for confirmation using AskUserQuestion:
+List the files that will be deleted, then ask the user for confirmation using AskUserQuestion, because a deleted file cannot be brought back:
 
 > "Found N state files and M survey directories. What should I clean up?"
 > - "State files only" — Remove state.md, and draft.md where an older forge left one (keep survey data for reference)
-> - "Everything" — Remove entire forge-specs/ directory
+> - "Everything" — Remove the entire forge-specs/ directory, completed specs included
 > - "Cancel" — Don't delete anything
 
 Then execute based on their choice:
@@ -62,8 +62,8 @@ Then confirm to the user:
 > /forge:plan "your feature name"
 > ```
 
-## IMPORTANT NOTES
+## What each choice deletes
 
-- This command only deletes state and survey files
-- It does NOT delete completed specs (the .md and .json files in forge-specs/)
-- Use this when you want to abandon all in-progress interviews
+- **State files only** abandons every interview in progress: without its `state.md` a session is no longer offered by `/forge:resume`. Specs, transcripts and survey data stay.
+- **Everything** deletes `forge-specs/` together with the completed specs in it, and with their transcripts, ledgers, reports and survey data.
+- **Cancel** deletes nothing.

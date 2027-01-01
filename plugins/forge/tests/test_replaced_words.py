@@ -8,6 +8,8 @@ refuses a spec whose body still carries the replaced words.
 
 from __future__ import annotations
 
+import re
+
 from .test_option_pick_quotes import TRANSCRIPT, _run as _run_base, SPEC  # noqa: F401
 from . import test_option_pick_quotes as base
 
@@ -60,4 +62,21 @@ def test_the_interview_keeps_a_ledger_and_writes_sentences_that_cannot_collide(r
     assert "Code keeps a ledger of what is settled." in prompt_text
     assert "One decision per sentence." in prompt_text
     assert "Look each sentence up in the ledger before you send it." in prompt_text
-    assert "\\`" not in prompt_text.split("#### 4. ASK ONLY")[1].split("#### 6.")[0]
+    assert "\\`" not in prompt_text.split("#### 4. Ask only")[1].split("#### 6.")[0]
+
+
+def test_the_interview_hands_tags_to_the_command_that_writes_the_heading(run_setup_forge):
+    """FR-068: no passage has the model write a transcript heading; `tags` in answer.json is the way in."""
+    prompt_text = run_setup_forge("tags-demo").prompt_text
+    interview = prompt_text[prompt_text.index("## Phase: interview"):]
+    rules = {n: body for n, body in re.findall(r"^#### (\d+)\. (.*?)(?=^###)", interview, re.MULTILINE | re.DOTALL)}
+    assert '"tags": ["ARCH_INVARIANT"]' in rules["9"] and '"tags": ["IMPLICIT_FACT:NETWORK"]' in rules["10"]
+    assert "## A-" not in rules["9"] + rules["10"]
+    assert rules["8"].count("## A-NNN") == 1, "the one heading shown is the form the command prints"
+
+
+def test_the_interview_marks_the_recommended_option_the_way_the_record_reads_it(run_setup_forge):
+    """FR-091."""
+    prompt_text = run_setup_forge("recommended-demo").prompt_text
+    line = next(l for l in prompt_text.splitlines() if "(Recommended)" in l)
+    assert "list it first" in line and "end its label with `(Recommended)`" in line

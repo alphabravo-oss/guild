@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from .conftest import _build_synthesized_spec
+
 PLUGIN = Path(__file__).resolve().parent.parent
 FORGE = PLUGIN / "scripts" / "forge"
 
@@ -43,7 +45,7 @@ def test_init_names_the_prompt_to_read_and_refuses_bad_arguments(tmp_path):
     out = forge(tmp_path, "init", "demo thing", "--no-survey", "--cosmetic")
     assert out["ok"] and out["dir"] == "forge-specs/demo-thing"
     prompt = (tmp_path / out["read"]).read_text()
-    assert "SESSION INFORMATION" in prompt and f"{FORGE} --dir forge-specs/demo-thing" in prompt
+    assert "## Session information" in prompt and f"{FORGE} --root {tmp_path} <command> --dir forge-specs/demo-thing" in prompt
     assert forge(tmp_path, "init", "--bogus")["stop"].startswith("Error: Unknown option")
     assert "Feature name is required" in forge(tmp_path, "init")["stop"]
 
@@ -287,8 +289,8 @@ def test_a_session_has_no_draft_file_and_starts_with_the_run_plan(tmp_path):
     s = tmp_path / out["dir"]
     start = (s / "start.md").read_text()
     assert not (s / "draft.md").exists() and "draft.md" not in start and "Draft File" not in start
-    begin = start[start.index("## BEGIN NOW"):]
-    assert "run plan" in begin and "Explore" not in begin and "4 R0" not in begin
+    begin = start[start.index("## Begin now"):]
+    assert "run plan" in begin and "Explore" not in begin and "survey agents" not in begin
     assert 'subagent_type: "general-purpose"' in start, "Explore agents cannot write the survey files"
     assert start.count("--- CONTEXT SUMMARY ---") == 0
 
@@ -297,16 +299,215 @@ def test_the_finalization_sequence_is_on_disk_in_the_session(tmp_path):
     """A summarized or resumed session no longer has the command's text; it has the phase files."""
     out = forge(tmp_path, "init", "demo thing", "--no-survey")
     spec_phase = (tmp_path / out["dir"] / "phases" / "spec.md").read_text()
-    assert "## FINALIZATION SEQUENCE" in spec_phase and "`forge appendix`" in spec_phase
+    assert "## Finalization sequence" in spec_phase and "`forge appendix`" in spec_phase
     assert "{{" not in spec_phase and "${CLAUDE_PLUGIN_ROOT}" not in spec_phase
-    steps = re.findall(r"^(\d+(?:\.\d+)?)\. ", spec_phase[spec_phase.index("## FINALIZATION SEQUENCE"):spec_phase.index("### REQUIREMENT CLASSIFICATION")], re.MULTILINE)
-    assert steps == [str(i) for i in range(1, 15)], "whole numbers, in order"
+    steps = re.findall(r"^(\d+(?:\.\d+)?)\. ", spec_phase[spec_phase.index("## Finalization sequence"):spec_phase.index("### Requirement classification")], re.MULTILINE)
+    assert steps == [str(i) for i in range(1, 13)], "whole numbers, in order"
     plan = (PLUGIN / "commands" / "plan.md").read_text()
-    assert "FINALIZATION SEQUENCE" in plan and "forge size" not in plan, "plan.md points at the sequence and does not repeat it"
+    assert "finalization sequence" in plan and "forge size" not in plan, "plan.md points at the sequence and does not repeat it"
 
 
 def test_no_prompt_asks_for_more_questions_than_the_tool_takes_or_for_a_quota():
     prompts = "".join(f.read_text() for f in (PLUGIN / "prompts").glob("*.md"))
     assert "six sub-questions" not in prompts and "min 5" not in prompts and "5 or more Observable" not in prompts
     assert "spawn at least 1 researcher" not in prompts and "Mandatory Follow-up" not in prompts
-    assert prompts.count("### THE RULES") == 1 and "### CRITICAL RULES" not in prompts
+    assert prompts.count("### The rules") == 1 and "### CRITICAL RULES" not in prompts
+
+
+# --------------------------------------------------- spec.json, written by the gate
+
+# How a small spec passes the gate here: `forge answer` writes a transcript with the three answers the gate wants, one of
+# them an implicit fact, and the suite's own builder in conftest.py writes the body for that transcript, typed tables
+# included.
+
+
+def spec_that_passes(root, feature="demo thing", spec_type="BUG_FIX"):
+    """A session whose spec.md passes `forge validate --seal`; returns its directory relative to root."""
+    sdir = forge(root, "init", feature, "--no-survey")["dir"]
+    state = root / sdir / "state.md"
+    text = state.read_text()
+    assert text.count('spec_type: ""') == 1
+    state.write_text(text.replace('spec_type: ""', f'spec_type: "{spec_type}"'))
+    for q, tags in (("Which tier may a pool use?", []), ("Which runtime?", ["IMPLICIT_FACT:RUNTIME"]), ("Anything else?", [])):
+        out = answer((root, sdir), question=q, options=OPTS, answer="Shared only", tags=tags, nothing_settled="test")
+        assert out["ok"], out
+    transcript = (root / sdir / "transcript.md").read_text()
+    (root / sdir / "spec.md").write_text(_build_synthesized_spec(transcript, with_typed_tables=True))
+    return sdir
+
+
+def seal(root, sdir):
+    return forge(root, "validate", "--dir", sdir, "--seal")
+
+
+def sealed(root, sdir):
+    return bool(re.search(r"^sealed_by:", (root / sdir / "spec.md").read_text(), re.MULTILINE))
+
+
+@pytest.mark.parametrize("spec_type", ["BUG_FIX", "MIGRATION"])
+def test_a_passing_seal_writes_spec_json_from_the_state_file(tmp_path, spec_type):
+    """AC-027, AC-030, OT-011."""
+    sdir = spec_that_passes(tmp_path, "Team/Demo Thing", spec_type)
+    assert forge(tmp_path, "validate", "--dir", sdir)["ok"] and not (tmp_path / sdir / "spec.json").exists(), "only --seal writes it"
+    out = seal(tmp_path, sdir)
+    assert out["ok"] and out["json"] == f"{sdir}/spec.json" and sealed(tmp_path, sdir)
+    assert json.loads((tmp_path / sdir / "spec.json").read_text()) == {"feature": "Team/Demo Thing", "spec_type": spec_type}
+    assert '/foundry:start "Team/Demo Thing"' in forge(tmp_path, "handoff", "--dir", sdir)["text"]
+
+
+def test_a_failing_seal_writes_no_spec_json(tmp_path):
+    """AC-028."""
+    sdir = spec_that_passes(tmp_path)
+    transcript = (tmp_path / sdir / "transcript.md").read_text()
+    (tmp_path / sdir / "spec.md").write_text(_build_synthesized_spec(transcript, with_typed_tables=True, inject_dangling_citation=True))
+    out = seal(tmp_path, sdir)
+    assert out["ok"] is False and any("A-999" in f for f in out["failures"])
+    assert not (tmp_path / sdir / "spec.json").exists() and not sealed(tmp_path, sdir)
+
+
+def test_an_amend_keeps_the_values_of_the_spec_json_already_there(tmp_path):
+    """AC-029: finalization deleted state.md, so the earlier spec.json is the source. Keys of an older forge go."""
+    sdir = spec_that_passes(tmp_path)
+    (tmp_path / sdir / "state.md").unlink()
+    (tmp_path / sdir / "spec.json").write_text(json.dumps({"feature": "the first name", "spec_type": "REFACTOR", "source_inventory": ["x"]}))
+    assert seal(tmp_path, sdir)["ok"]
+    assert json.loads((tmp_path / sdir / "spec.json").read_text()) == {"feature": "the first name", "spec_type": "REFACTOR"}
+
+
+def test_a_feature_name_with_a_quote_and_a_hash_arrives_unchanged(tmp_path):
+    """AC-045, OT-018."""
+    sdir = spec_that_passes(tmp_path, 'say "hi" #1')
+    assert seal(tmp_path, sdir)["ok"]
+    assert json.loads((tmp_path / sdir / "spec.json").read_text())["feature"] == 'say "hi" #1'
+
+
+def test_the_flow_delta_path_prefers_the_session_directory(tmp_path):
+    """AC-046."""
+    sdir = spec_that_passes(tmp_path)
+    s = tmp_path / sdir
+    path = lambda: seal(tmp_path, sdir)["ok"] and json.loads((s / "spec.json").read_text()).get("flow_delta_path", "absent")
+    assert path() == "absent"
+    (s / "survey" / "flow-delta.json").write_text("{}")
+    assert path() == f"{sdir}/survey/flow-delta.json"
+    (s / "flow-delta.json").write_text("{}")
+    assert path() == f"{sdir}/flow-delta.json"
+
+
+@pytest.mark.parametrize("existing", [None, "[1, 2]", "not json"])
+def test_with_no_source_for_the_values_the_spec_is_sealed_and_the_line_says_what_was_not_written(tmp_path, existing):
+    """AC-048."""
+    sdir = spec_that_passes(tmp_path)
+    (tmp_path / sdir / "state.md").unlink()
+    js = tmp_path / sdir / "spec.json"
+    if existing is not None:
+        js.write_text(existing)
+    out = seal(tmp_path, sdir)
+    assert out["ok"] is True and out["json"] is None and sealed(tmp_path, sdir)
+    assert "spec.json was not written" in out["note"] and "neither state.md nor an existing spec.json" in out["note"]
+    assert (js.read_text() if js.exists() else None) == existing
+    assert '/foundry:start "demo-thing"' in forge(tmp_path, "handoff", "--dir", sdir)["text"], "the handoff falls back to the directory name"
+
+
+def test_a_spec_json_that_cannot_be_written_is_an_error_and_a_rerun_writes_it(tmp_path):
+    """AC-049."""
+    sdir = spec_that_passes(tmp_path)
+    js = tmp_path / sdir / "spec.json"
+    js.mkdir()
+    out = seal(tmp_path, sdir)
+    assert out["ok"] is False and str(js) in out["error"] and sealed(tmp_path, sdir)
+    js.rmdir()
+    assert seal(tmp_path, sdir)["ok"] is True and sealed(tmp_path, sdir)
+    assert json.loads(js.read_text())["feature"] == "demo thing"
+
+
+# --------------------------------------------------- which option was picked
+
+THREE = [{"label": "Shared only (Recommended) ", "description": "Every pool node is created on the shared tier."},
+         {"label": "Spot opt-in", "description": "The tier is a pool option defaulting to shared."},
+         {"label": "Spot", "description": "Every pool node is created on the spot tier."}]
+
+
+def picks(session, **d):
+    root, sdir = session
+    out = answer(session, nothing_settled="test", **d)
+    assert out["ok"], out
+    e = [e for e in map(json.loads, (root / sdir / "events.jsonl").read_text().splitlines()) if e["event"] == "answer"][-1]
+    return e["options"], e["picked"], e["picked_recommended"]
+
+
+@pytest.mark.parametrize("given, position, recommended", [
+    ("Spot opt-in", 2, False),
+    ("Shared only (Recommended)", 1, True),
+    ("Spot", 3, False),
+    ("Spot opt-in, but only in test pools", 2, False),
+    ("whatever is cheapest", None, False),
+])
+def test_the_answer_event_says_which_option_was_picked(session, given, position, recommended):
+    """AC-032, AC-033, OT-013."""
+    assert picks(session, question="Which tier?", options=THREE, answer=given) == (3, position, recommended)
+
+
+def test_an_entry_nobody_was_asked_about_has_no_pick(session):
+    assert picks(session, auto=True, tags=["IMPLICIT_FACT:RUNTIME"], answer="Go 1.25 [from go.mod]") == (0, None, False)
+    assert picks(session, bootstrap=True, question="(Not asked.)", answer="Add an adapter.") == (0, None, False)
+
+
+# --------------------------------------------------- what the command files and the help say
+
+def _plan_section(heading):
+    """The text of one `## ` section of plan.md."""
+    plan = (PLUGIN / "commands" / "plan.md").read_text()
+    return re.split(r"^## ", plan.split(f"\n## {heading}\n")[1], maxsplit=1, flags=re.MULTILINE)[0]
+
+
+def test_every_place_that_offers_the_brownfield_run_says_it_is_deprecated():
+    """AC-038."""
+    texts = {"help.md": (PLUGIN / "commands" / "help.md").read_text(), "usage.txt": (PLUGIN / "prompts" / "usage.txt").read_text(),
+             "plan.md": _plan_section("Brownfield")}
+    for name, text in texts.items():
+        assert "deprecated and no longer maintained" in " ".join(text.split()).lower(), name
+    assert "references/brownfield.md" in texts["plan.md"], "the run itself still works"
+
+
+def test_the_request_trace_points_at_the_saved_request_and_has_no_slot_to_retype_it_into(tmp_path):
+    """AC-044."""
+    block = next(b for b in re.findall(r"```\n(.*?)```", _plan_section("Survey rules"), re.DOTALL) if b.startswith("REQUEST TRACE."))
+    assert "<dir>/request.md" in block and "<dir>/context.md" in block
+    assert set(re.findall(r"<[^>]+>", block)) == {"<feature name>", "<dir>"}
+    asked = "show \"why\" a pod\nfailed"
+    out = forge(tmp_path, "init", "demo thing", "--prompt", asked)
+    assert (tmp_path / out["dir"] / "request.md").read_text() == asked
+    assert not (tmp_path / forge(tmp_path, "init", "other thing")["dir"] / "request.md").exists()
+
+
+def test_plan_points_by_name_and_every_name_is_a_heading():
+    """FR-065, FR-074, AC-047."""
+    plan = (PLUGIN / "commands" / "plan.md").read_text()
+    assert re.findall(r"\b(?:steps?|rules?) #?\d+", plan, re.IGNORECASE) == [] and re.findall(r"\bV[23]\b", plan) == []
+    headings = [re.sub(r"^\d+\. ", "", h) for f in [*(PLUGIN / "prompts").glob("*.md"), PLUGIN / "commands" / "plan.md"]
+                for h in re.findall(r"^#+ (.+)$", f.read_text(), re.MULTILINE)]
+    named = re.findall(r'(?:section|rule|rules|under) "([^"]+)"|"([^"]+)" (?:section|rule|phase)',
+                       re.sub(r"```.*?```", "", plan, flags=re.DOTALL))  # the trace block names a section of the agent's own file
+    assert named
+    for name in (a or b for a, b in named):
+        assert any(h.startswith(name) for h in headings), f"plan.md points at {name!r}, which is no heading"
+    assert "### pre-divided work" in plan.lower()
+
+
+def test_the_cleanup_notes_say_what_each_choice_deletes():
+    text = (PLUGIN / "commands" / "cleanup.md").read_text()
+    notes = text[text.rindex("\n## "):]
+    everything = next(l for l in notes.splitlines() if "**Everything**" in l)
+    assert "`forge-specs/`" in everything and "completed specs" in everything
+    assert "does not delete completed specs" not in text.lower()
+    assert "rm -rf forge-specs/\n" in text and "rm -f forge-specs/*/state.md forge-specs/*/draft.md\n" in text, "what it runs is unchanged"
+
+
+def test_usage_lists_the_phases_by_name_and_keeps_its_layout(tmp_path):
+    """FR-086."""
+    text = forge(tmp_path, "init", "--help")["stop"]
+    for label in ("USAGE:", "ARGUMENTS:", "OPTIONS:", "DESCRIPTION:"):
+        assert f"\n{label}\n" in text
+    phases = text[text.index("DESCRIPTION:"):text.index("EXAMPLES:")]
+    names = ("Run plan", "Survey", "Synthesis", "Research", "Implicit facts", "Interview", "Spec", "Cold read", "Spec review", "Validation")
+    assert re.findall(r"^  ([A-Z][a-z]+(?: [a-z]+)?) +- ", phases, re.MULTILINE) == list(names)
