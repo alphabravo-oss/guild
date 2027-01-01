@@ -1,7 +1,7 @@
 """Landing and verifying work, in code.
 
-``preflight``     before anything is built: the integration check's needs (its
-                  runner on PATH, a Docker daemon), a dry start of the check,
+``preflight``     before anything is built: the integration check's needs (the
+                  programs it runs on PATH, a Docker daemon), a dry start of the check,
                   a lockfile install where node_modules is missing, and the
                   build at the base commit. Any that fails stops the run with
                   the command and its output; a resume runs them again.
@@ -185,11 +185,16 @@ MISSING_MODULE = re.compile(r"Cannot find module|TS2307|Module not found|Cannot 
 
 def preflight(root: Path, rdir: Path, integ: dict | None, extra_needs: list[str] = ()) -> dict:
     """Run what the integration check needs, its dry start, and the base build.
-    Records the check in state and marks ``preflight`` when everything passes."""
+    Records the check in state and marks ``preflight`` when everything passes.
+
+    ``extra_needs`` are prerequisite commands the finder agent named. They are stored with the
+    check as ``finder_needs``, so a resume runs them again."""
     state = load_state(rdir)
     ran = []
     if integ:
-        for n in list(integ.get("needs") or []) + [{"what": "named by the finder", "command": c} for c in extra_needs if c]:
+        finder = list(dict.fromkeys([c for c in list(integ.get("finder_needs") or []) + list(extra_needs or []) if c]))
+        integ = {**integ, "finder_needs": finder}
+        for n in list(integ.get("needs") or []) + [{"what": "named by the finder", "command": c} for c in finder]:
             r = checks.run_command(n["command"], Path(root) / (integ.get("cwd") or ""), timeout=300)
             ran.append({"what": n["what"], "cmd": n["command"], "exit": r["exit"], "tail": tail(r["tail"], 15)})
         if integ.get("dry_run"):

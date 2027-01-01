@@ -1,4 +1,5 @@
 import json
+import re
 
 import detect
 
@@ -153,3 +154,98 @@ def test_script_the_build_writes_runs_in_the_directory_the_spec_names(tmp_path):
     # No directory named: the one directory that has a package.json, since the root has none.
     r = detect.integration(tmp_path, "- AC-2: the end-to-end suite passes: `npm run test:e2e`.\n")["found"]
     assert r["cwd"] == "platform" and not r["exists"]
+
+
+# --- a check written as a compound shell command -------------------------------
+FINDER_CMD = ("(cd plugins/forge && uv run --with pytest pytest -q) && (cd plugins/foundry/mcp-server && "
+              "uv run --with pytest pytest -q tests/test_measure_run.py tests/test_agent_frontmatter_parse.py)")
+
+
+def _needs(root, cmd):
+    return [n["command"] for n in detect.describe(root, cmd)["needs"]]
+
+
+def test_compound_command_checks_the_programs_it_runs_not_its_first_word(tmp_path):
+    # `command -v (cd` is a shell syntax error, which blocked a build whose check was valid.
+    assert _needs(tmp_path, FINDER_CMD) == ["command -v uv"]
+    assert _needs(tmp_path, "{ make e2e; }") == ["command -v make"]
+    assert _needs(tmp_path, "! make e2e") == ["command -v make"]
+    assert _needs(tmp_path, "cd plugins/forge && uv run --with pytest pytest -q") == ["command -v uv"]
+    assert _needs(tmp_path, "bash -c 'cd plugins/forge && uv run pytest'") == ["command -v uv"]
+    assert _needs(tmp_path, "FOO=1 (cd x && make e2e)") == ["command -v make"]  # not valid shell; still no `command -v (cd`
+    assert _needs(tmp_path, "(cd a&&make x)&&(cd b&&npm test)") == ["command -v make", "command -v npm"]
+    for cmd in (FINDER_CMD, "{ make e2e; }", "! make e2e", "make a && make b"):
+        assert detect.describe(tmp_path, cmd)["dry_run"] is None  # a dry start of the first word would run the rest for real
+
+
+def test_simple_commands_keep_their_runner_check_and_dry_start(tmp_path):
+    assert _needs(tmp_path, "make e2e") == ["command -v make"]
+    assert _needs(tmp_path, "GHOST=1 npm run test:ui -- landing") == ["command -v npm"]
+    assert _needs(tmp_path, "./scripts/e2e.sh --fast") == ["test -x ./scripts/e2e.sh"]
+    assert _needs(tmp_path, "bash scripts/e2e.sh") == []
+    assert detect.describe(tmp_path, "make -C iac/platform validate")["dry_run"] == "make -n -C iac/platform validate"
+    assert detect.describe(tmp_path, "python3 -m pytest tests/e2e")["dry_run"] == "python3 -m pytest tests/e2e --collect-only -q"
+    assert detect.describe(tmp_path, "pytest tests/e2e -q")["dry_run"] == "pytest tests/e2e -q --collect-only -q"
+
+
+def test_a_command_that_cannot_be_read_gets_no_runner_check(tmp_path):
+    # Each of these is valid shell in which a word after an operator is not a program the check must have.
+    for cmd in ("f() { make x; }; f",                       # a function the command defines
+                "make e2e || (docker logs x; exit 1)",       # a branch that runs only on failure
+                "if [ -f x ]; then make a; else npm test; fi",
+                "case $X in a) make a;; esac",
+                "cat <<EOF | sh\nmake x\nEOF",
+                "echo 'unterminated"):
+        assert _needs(tmp_path, cmd) == [], cmd
+    # A program the command tests for before using it may be absent.
+    assert _needs(tmp_path, "command -v nvm >/dev/null && nvm use; npm test") == ["command -v npm"]
+    assert _needs(tmp_path, "$(which python3) -m pytest") == []
+    assert _needs(tmp_path, "make e2e >out.log 2>&1") == ["command -v make"]
+    # After a cd, a relative path is not one from the check's directory.
+    assert _needs(tmp_path, "cd web && ./run.sh") == []
+
+
+def test_what_goes_into_command_v_is_one_quoted_word(tmp_path):
+    for cmd in (FINDER_CMD, "{ make e2e; }", "make e2e | tee out.log", "for d in a b; do (cd $d && go test ./...); done"):
+        for n in _needs(tmp_path, cmd):
+            assert re.fullmatch(r"command -v [\w.+-]+", n), (cmd, n)
+
+
+def test_ordinary_words_do_not_ask_for_a_docker_daemon(tmp_path):
+    d = tmp_path / "tests" / "e2e"
+    d.mkdir(parents=True)
+    (d / "notes.md").write_text("This kind of check does not compose well.\nKIND=quick\nWe decompose the request first.\n")
+    (d / "test_x.py").write_text("def test_kind():\n    assert compose(1) == 1\n")
+    assert "docker info" not in _needs(tmp_path, "pytest tests/e2e -q")
+    assert "docker info" not in _needs(tmp_path, "go test ./tests/e2e/...")
+    for text in ("docker compose up -d\n", "docker-compose -f ci.yml up\n", "kind create cluster --name e2e\n",
+                 "from testcontainers.postgres import PostgresContainer\n", "compose up --wait\n", "podman run x\n"):
+        (d / "run.sh").write_text(text)
+        assert "docker info" in _needs(tmp_path, "pytest tests/e2e -q"), text
+    (d / "run.sh").unlink()
+    assert "docker info" in _needs(tmp_path, "docker compose up -d && pytest tests/e2e -q")
+
+
+def test_installed_dependencies_and_caches_are_not_read_for_docker(tmp_path):
+    d = tmp_path / "tests" / "e2e"
+    for skipped in (".venv/lib/site-packages/docker", "__pycache__", "node_modules/dockerode", ".cache"):
+        (d / skipped).mkdir(parents=True)
+        (d / skipped / "x.py").write_text("import docker\n")
+    (d / "test_x.py").write_text("def test_x():\n    pass\n")
+    assert "docker info" not in _needs(tmp_path, "pytest tests/e2e -q")
+
+
+def test_a_directory_the_command_only_moves_into_is_not_the_checks_definition(tmp_path):
+    # `(cd plugins/forge && uv run pytest)` made every file of that plugin the definition,
+    # and a prompt there that says "docker" asked a pytest suite for a Docker daemon.
+    (tmp_path / "plugins" / "forge" / "prompts").mkdir(parents=True)
+    (tmp_path / "plugins" / "forge" / "prompts" / "spec.md").write_text("e.g. a docker compose stack, testcontainers\n")
+    assert _needs(tmp_path, "(cd plugins/forge && uv run --with pytest pytest -q)") == ["command -v uv"]
+    # A path the command names after the cd is read from where the command is by then.
+    (tmp_path / "plugins" / "forge" / "tests").mkdir()
+    (tmp_path / "plugins" / "forge" / "tests" / "test_stack.py").write_text("import testcontainers\n")
+    assert "docker info" in _needs(tmp_path, "(cd plugins/forge && uv run pytest tests/test_stack.py)")
+    # A script the command runs is part of the check.
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts" / "e2e.sh").write_text("#!/bin/sh\ndocker compose up\n")
+    assert "docker info" in _needs(tmp_path, "bash scripts/e2e.sh")

@@ -118,6 +118,65 @@ def test_init_asks_for_the_finder_and_preflight_takes_its_answer(repo):
     assert none["integration"] is None and none["warnings"]
 
 
+FINDER_CMD = ("(cd plugins/forge && uv run --with pytest pytest -q) && (cd plugins/foundry/mcp-server && "
+              "uv run --with pytest pytest -q tests/test_measure_run.py tests/test_agent_frontmatter_parse.py)")
+
+
+def _finder_run(repo, monkeypatch, name):
+    """A run that waits for the finder, on a machine with `uv` and no Docker daemon."""
+    write(repo, "spec.md", "- FR-1: x\n- AC-1: an integration test proves it.\n")
+    write(repo, "plugins/forge/prompts/spec.md", "e.g. a docker compose stack, or testcontainers\n")
+    git(repo, "add", "-A"); git(repo, "commit", "-qm", "s")
+    _no_docker(repo, monkeypatch)
+    uv = repo.parent / "no-docker-bin" / "uv"
+    uv.write_text("#!/bin/sh\nexit 0\n")
+    uv.chmod(0o755)
+    assert j(repo, "init", "--spec", "spec.md", "--run", name)["finder"]
+    return repo / "trowel-archive" / name
+
+
+def test_a_compound_check_named_by_the_finder_does_not_block(repo, monkeypatch):
+    # 0.4.0 checked the first word, `(cd`: `command -v (cd` is a syntax error, so a valid check blocked the build.
+    rdir = _finder_run(repo, monkeypatch, "c")
+    p = j(repo, "preflight", "--run", "c", "--command", FINDER_CMD)
+    assert p["ok"] and not p["blocked"], p["blocked"]
+    assert p["integration"]["command"] == FINDER_CMD and p["integration"]["dry_run"] is None
+    assert [(x["cmd"], x["exit"]) for x in p["ran"]][:1] == [("command -v uv", 0)]
+    assert not any(x["cmd"] == "docker info" for x in p["ran"])
+    assert "preflight" in load_state(rdir)["steps_done"]
+
+
+def test_a_stored_check_has_its_needs_worked_out_again_on_resume(repo, monkeypatch):
+    # A run blocked by 0.4.0 holds the bad need in its state; reading it back blocked every resume.
+    rdir = _finder_run(repo, monkeypatch, "s")
+    st = load_state(rdir)
+    st["integration"] = {"command": FINDER_CMD, "cwd": "", "source": "named by the finder agent", "exists": True, "dry_run": None,
+                         "needs": [{"what": "(cd on PATH", "command": "command -v (cd"},
+                                   {"what": "a running Docker daemon (the check's definition uses containers)", "command": "docker info"}]}
+    write_json(rdir / "state.json", st)
+    assert not j(repo, "resume", "--run", "s")["finder"]
+    p = j(repo, "preflight", "--run", "s")
+    assert p["ok"] and not p["blocked"], p["blocked"]
+    assert [n["command"] for n in p["integration"]["needs"]] == ["command -v uv"]
+    assert p["integration"]["command"] == FINDER_CMD and p["integration"]["source"] == "named by the finder agent"
+    assert load_state(rdir)["integration"]["needs"] == p["integration"]["needs"]
+    assert "preflight" in load_state(rdir)["steps_done"]
+
+
+def test_the_finders_prerequisites_are_kept_with_the_check_and_run_again_on_resume(repo, monkeypatch):
+    rdir = _finder_run(repo, monkeypatch, "n")
+    gate = repo.parent / "gate"
+    p = j(repo, "preflight", "--run", "n", "--command", FINDER_CMD, "--need", f"test -f {gate}")
+    assert "named by the finder" in p["blocked"] and str(gate) in p["blocked"]
+    assert load_state(rdir)["integration"]["finder_needs"] == [f"test -f {gate}"]
+    again = j(repo, "preflight", "--run", "n")  # what a resume runs: no --command, no --need
+    assert str(gate) in again["blocked"]
+    gate.write_text("")
+    done = j(repo, "preflight", "--run", "n")
+    assert not done["blocked"] and ("named by the finder", f"test -f {gate}", 0) in [(x["what"], x["cmd"], x["exit"]) for x in done["ran"]]
+    assert done["integration"]["finder_needs"] == [f"test -f {gate}"]
+
+
 def test_plan_gate_writes_briefs_or_lists_errors(run):
     root, name, rdir = run
     write_json(rdir / "plan.json", single_plan(slices=[]))

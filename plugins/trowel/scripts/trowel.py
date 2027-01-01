@@ -262,7 +262,15 @@ def cmd_preflight(root: Path, a, rdir: Path) -> dict:
         if (rdir / "transcript.md").exists():  # init named the check from the whole spec
             stored += "\n" + (rdir / "transcript.md").read_text(encoding="utf-8")
         found = detect.integration(root, stored)
-        integ = found["found"] or state.get("integration")
+        integ = found["found"]
+        kept = state.get("integration")
+        if not integ and kept and kept.get("command"):
+            # What the stored check needs is worked out again, not read back: a need written by an
+            # older trowel, or for a repository that has since changed, would block every resume.
+            # The prerequisites the finder named are kept; code cannot work those out.
+            integ = detect.describe(root, kept["command"], kept.get("cwd") or "", kept.get("source") or "",
+                                    exists=kept.get("exists", True))
+            integ["finder_needs"] = list(kept.get("finder_needs") or [])
     pf = land.preflight(root, rdir, integ, a.need or [])
     return {"ok": True, "blocked": pf["stop"], "integration": pf["integration"], "ran": pf["ran"],
             "warnings": pf.get("warnings") or []}
