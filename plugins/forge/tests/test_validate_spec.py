@@ -218,7 +218,7 @@ def test_a_auto_id_pattern(load_fixture):
 
 
 # -----------------------------------------------------------------------------
-# Test 10: warning text mentions Phase 3 / spec_format_version / TYPE-02 coordination
+# Test 10: warning text names the spec_format_version that makes it a failure
 # -----------------------------------------------------------------------------
 def test_validator_emits_specific_warning_text_for_skip(
     run_validator_subprocess, fixtures_dir
@@ -228,16 +228,15 @@ def test_validator_emits_specific_warning_text_for_skip(
 
     result = run_validator_subprocess(spec_path, transcript_path)
 
-    # RESEARCH.md §Pitfall 5: the warning message should tell the operator
-    # that this check becomes a failure under spec_format_version v2.1 / Phase 3.
-    combined = result.stdout + result.stderr
-    has_coordination_text = (
-        "spec_format_version" in combined
-        or "Phase 3" in combined
-        or "TYPE-02" in combined
-    )
-    assert has_coordination_text, (
-        "Expected warning text to mention 'spec_format_version' OR 'Phase 3' "
-        f"OR 'TYPE-02' (Phase 1 ↔ Phase 3 coordination signal); "
-        f"got:\n{combined}"
-    )
+    # The reader learns which phase was skipped, by its plain name, and the
+    # version from which the warning is a failure; no milestone code, phase
+    # number or dotted phase label.
+    warnings = [
+        line for line in result.stdout.splitlines() if "IMPLICIT_FACT_SKIPPED" in line
+    ]
+    assert len(warnings) == 1, result.stdout
+    assert "implicit facts phase" in warnings[0]
+    assert "spec_format_version >= v2.1" in warnings[0]
+    assert not re.search(
+        r"\b(?:TYPE|INTV)-0\d\b|\bPhase \d|\bR[0-4](?:\.\d+)?\b", warnings[0]
+    ), warnings[0]

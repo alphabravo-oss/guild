@@ -22,6 +22,18 @@ red baseline by design.
 
 from __future__ import annotations
 
+import re
+import subprocess
+import sys
+
+from .conftest import VALIDATE_SPEC, _build_synthesized_spec
+
+# Milestone codes, phase numbers and dotted phase labels: names from forge's own
+# planning that a validator message no longer carries.
+INTERNAL_NAME_RE = re.compile(
+    r"\b(?:TYPE|PROBE|INTENT|TEST|INTV)-0\d\b|\bPhase \d|\bR[0-4](?:\.\d+)?\b"
+)
+
 
 # -----------------------------------------------------------------------------
 # Test 1: complete typed-spec — all three tables populated, all rules pass
@@ -83,35 +95,26 @@ def test_missing_typed_section_warns(run_typed_validator_subprocess):
 
 
 # -----------------------------------------------------------------------------
-# Test 3: warning text mentions Phase 3 / spec_format_version / TYPE-02 coordination
+# Test 3: warning text names the spec_format_version that makes it a failure
 # -----------------------------------------------------------------------------
-def test_typed_warning_text_mentions_phase3_coordination(
+def test_typed_warning_text_names_the_version_that_makes_it_a_failure(
     run_typed_validator_subprocess,
 ):
-    """RESEARCH.md Pitfall 3 — Phase 2 ↔ Phase 3 hand-off discipline.
-
-    The warning text MUST contain all three coordination tokens so Phase 3's
-    grep finds the upgrade site without ambiguity. Mirrors Phase 1's
-    IMPLICIT_FACT_SKIPPED template.
+    """The reader of the warning learns when it becomes a failure, in words that
+    mean something outside forge's own planning: no milestone code, no phase
+    number, no dotted phase label.
     """
     result = run_typed_validator_subprocess(
         "transcript_typed_legacy_v420", with_typed_tables=False
     )
 
-    combined = result.stdout + result.stderr
-    assert "TYPE_TABLES_MISSING" in combined, (
-        f"Expected TYPE_TABLES_MISSING token; got:\n{combined}"
-    )
-    assert "spec_format_version" in combined, (
-        "Phase 3 hand-off requires the warning text to mention "
-        "'spec_format_version' (the version frontmatter Phase 3 introduces); "
-        f"got:\n{combined}"
-    )
-    assert "TYPE-02" in combined, (
-        "Phase 3 hand-off requires the warning text to mention 'TYPE-02' "
-        "(Phase 3 requirement ID); "
-        f"got:\n{combined}"
-    )
+    warnings = [
+        line for line in result.stdout.splitlines() if "TYPE_TABLES_MISSING" in line
+    ]
+    assert warnings, f"Expected TYPE_TABLES_MISSING; got:\n{result.stdout}"
+    for line in warnings:
+        assert "spec_format_version >= v2.1" in line, line
+        assert not INTERNAL_NAME_RE.search(line), line
 
 
 # -----------------------------------------------------------------------------
@@ -305,3 +308,72 @@ def test_jaccard_tokenizer_consistency():
     assert abs(score - 0.5) < 1e-9, (
         f"Expected Jaccard 0.5 for the canonical fox/wolf pair; got {score}"
     )
+
+
+# -----------------------------------------------------------------------------
+# Tests 10-12: a Global Invariants table row states an invariant, as a bullet does
+# -----------------------------------------------------------------------------
+ONE_ARCH_ANSWER = """# Interview transcript: one placement rule
+
+## Q-001
+**Question:** Where should the dispatch logic live?
+
+## A-001 [ARCH_INVARIANT]
+The operator stays generic and the dispatcher knows the agent types.
+
+## Q-002
+**Question:** Which runtime?
+
+## A-002 [IMPLICIT_FACT:RUNTIME]
+Python 3.13
+
+## Q-003
+**Question:** Anything else?
+
+## A-003
+Nothing else for now.
+"""
+
+
+def _validate_without_gi_bullet(tmp_path, row):
+    """Validate a v2.1 spec whose Global Invariants section has no bullet and, as
+    its table's only row, ``row`` (None leaves the table empty)."""
+    spec = _build_synthesized_spec(ONE_ARCH_ANSWER, with_typed_tables=True)
+    spec = spec.replace("spec_format_version: v2.0", "spec_format_version: v2.1")
+    spec, bullets = re.subn(r"^- \*\*GI-001\*\*.*\n", "", spec, flags=re.MULTILINE)
+    spec, rows = re.subn(
+        r"^\| GI-001 \|.*\n", lambda m: m.group(0) if row == "keep" else (row or ""),
+        spec, flags=re.MULTILINE,
+    )
+    assert (bullets, rows) == (1, 1)
+    (tmp_path / "spec.md").write_text(spec, encoding="utf-8")
+    (tmp_path / "transcript.md").write_text(ONE_ARCH_ANSWER, encoding="utf-8")
+    return subprocess.run(
+        [sys.executable, str(VALIDATE_SPEC), str(tmp_path / "spec.md"), str(tmp_path / "transcript.md")],
+        capture_output=True, text=True, timeout=30,
+    )
+
+
+def test_gi_table_row_alone_counts_as_an_entry(tmp_path):
+    result = _validate_without_gi_bullet(tmp_path, "keep")
+
+    assert result.returncode == 0, result.stdout
+    assert "MISSING_GI_ENTRIES" not in result.stdout
+
+
+def test_empty_gi_table_without_bullet_fails(tmp_path):
+    result = _validate_without_gi_bullet(tmp_path, None)
+
+    assert result.returncode == 1
+    assert "MISSING_GI_ENTRIES" in result.stdout
+
+
+def test_gi_sentinel_row_is_not_an_entry(tmp_path):
+    result = _validate_without_gi_bullet(
+        tmp_path,
+        "| — | None — the user gave no explicit placement constraints. | — | — "
+        "| [from A-001 reasoning] |\n",
+    )
+
+    assert result.returncode == 1
+    assert "MISSING_GI_ENTRIES" in result.stdout
