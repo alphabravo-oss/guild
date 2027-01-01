@@ -405,8 +405,7 @@ def test_with_no_source_for_the_values_the_spec_is_sealed_and_the_line_says_what
     assert out["ok"] is True and out["json"] is None and sealed(tmp_path, sdir)
     assert "spec.json was not written" in out["note"] and "neither state.md nor an existing spec.json" in out["note"]
     assert (js.read_text() if js.exists() else None) == existing
-    if existing != "[1, 2]":  # build-handoff.py stops on a spec.json that is JSON but no object, as it did before the gate wrote the file
-        assert '/foundry:start "demo-thing"' in forge(tmp_path, "handoff", "--dir", sdir)["text"], "the handoff falls back to the directory name"
+    assert '/foundry:start "demo-thing"' in forge(tmp_path, "handoff", "--dir", sdir)["text"], "the handoff falls back to the directory name"
 
 
 def test_a_spec_json_that_cannot_be_written_is_an_error_and_a_rerun_writes_it(tmp_path):

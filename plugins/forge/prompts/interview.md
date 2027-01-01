@@ -71,6 +71,7 @@ The number of questions is not a measure of quality. In 11 recorded interviews f
 **Ask it by itself** when any of these holds:
 - the options give the user a different product, cost, risk or timeline, and the code and research do not favour one;
 - the request and the code disagree (every "Request vs code" mismatch in `reality.md` goes here);
+- the new work depends on a foundation issue listed in `reality.md`. Offer two options: fix it here, or treat it as separate work. Settling it silently in the spec would either add work the user did not ask for or build on code that does not work. An issue the user chooses to fix here becomes a requirement in the spec, to be met before the work that builds on it;
 - the choice is hard to undo: a data migration, a public API or route, a deletion, anything a customer will see;
 - you would not bet on which option the user picks.
 

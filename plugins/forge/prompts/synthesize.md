@@ -60,6 +60,6 @@ Structure the reality document as:
 
 ### What the document does in the interview
 
-The interview rule "Ask only what only the user can answer" says what happens to each "Request vs code" mismatch. Each foundation issue the new work depends on is treated the same way: it becomes a question to the user (fix it here, or treat it as separate work), because settling it silently in the spec would either add work the user did not ask for or build on code that does not work. An issue the user chooses to fix here becomes a requirement in the spec, to be met before the work that builds on it.
+The interview rule "Ask only what only the user can answer" says what happens to each "Request vs code" mismatch and to each foundation issue the new work depends on: both become questions to the user.
 
 After writing the reality document, read the research phase file named below and go on to the research phase, or to the implicit facts phase when the run plan switched research off.

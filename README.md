@@ -259,7 +259,7 @@ Both read the same spec, so starting with trowel costs nothing if you later want
 
 <br/>
 
-There is no mode to pick. Forge takes a first look at your request and the code it touches, prints a run plan, and decides each step: the survey is scoped to the directories involved, online research runs only when a dependency is in play, and the interview asks one by one only the decisions the code cannot settle. Facts about the environment that you would take for granted (*"we're on Postgres 14"*) are read from the code where it shows them and recorded as tagged `A-AUTO-NNN` entries. A `--context` file or `--prompt` text is saved whole in the session, so survey agents read your own words and not a summary.
+There is no mode to pick. Forge takes a first look at your request and the code it touches, prints a run plan, and decides each step: the survey is scoped to the directories involved, online research runs only when a dependency is in play, and the interview asks one by one only the decisions the code cannot settle. Facts about the environment that you would take for granted (*"we're on Postgres 14"*) are read from the code where it shows them and recorded as tagged `A-AUTO-NNN` entries. A `--context` file and `--prompt` text are saved whole in the session. Survey agents read the context file whole, and the `--prompt` text too when they trace the request, so they work from your own words and not a summary.
 
 Output is a spec with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables, every row citing `[from A-NNN]`, plus a `## Manual Steps` section for what no build can do (a DNS change, a secret to create).
 
