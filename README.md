@@ -132,7 +132,7 @@
 </table>
 
 
-<sub><img src="https://img.shields.io/badge/forge-4.17.0-1E88E5?style=flat-square" alt="forge 4.17.0"/> <img src="https://img.shields.io/badge/trowel-0.4.0-F57C00?style=flat-square" alt="trowel 0.4.0"/> <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
+<sub><img src="https://img.shields.io/badge/forge-4.18.0-1E88E5?style=flat-square" alt="forge 4.18.0"/> <img src="https://img.shields.io/badge/trowel-0.4.0-F57C00?style=flat-square" alt="trowel 0.4.0"/> <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
 
 
 </div>
@@ -259,23 +259,27 @@ Both read the same spec, so starting with trowel costs nothing if you later want
 
 <br/>
 
-There is no mode to pick. Forge takes a first look at your request and the code it touches, prints a run plan, and decides each step: the survey is scoped to the directories involved, online research runs only when a dependency is in play, and the interview asks one by one only the decisions the code cannot settle. Facts you state in passing (*"we're on Postgres 14"*) are captured as tagged `A-AUTO-NNN` entries.
+There is no mode to pick. Forge takes a first look at your request and the code it touches, prints a run plan, and decides each step: the survey is scoped to the directories involved, online research runs only when a dependency is in play, and the interview asks one by one only the decisions the code cannot settle. Facts about the environment that you would take for granted (*"we're on Postgres 14"*) are read from the code where it shows them and recorded as tagged `A-AUTO-NNN` entries. A `--context` file or `--prompt` text is saved whole in the session, so survey agents read your own words and not a summary.
 
 Output is a spec with typed `## Global Invariants` / `## State Transitions` / `## Contracts` tables, every row citing `[from A-NNN]`, plus a `## Manual Steps` section for what no build can do (a DNS change, a secret to create).
 
 | Phase | Does |
 |---|---|
-| `R-pre` | Run plan: classify the request, decide which steps run |
-| `R0` | Survey agents map architecture, data, surface, infra |
-| `R1` → `R1.5` | Synthesize `reality.md`, then research when a dependency calls for it |
-| `R2` | Interview + implicit-fact extraction (`--brownfield` adds node-by-node flow confirmation) |
-| `R3` | Write the spec |
-| `R3.4` | Size the spec against one builder's budget; a **cold reader** who saw no interview lists what a builder would have to guess |
-| `R3.5` | An adversarial reviewer hunts ambiguity |
-| `R4` | `validate-spec.py` checks citations, coverage and verbatim fidelity, then **seals** the spec with a hash |
+| Run plan | Classify the request, decide which steps run |
+| Survey | Survey agents map architecture, data, surface, infra, and trace the request through the code |
+| Synthesis | Merge the survey into `reality.md` |
+| Research | Online research, when a dependency calls for it |
+| Implicit facts | Where it runs, at what scale, on which versions: read from the code, asked only where the answer would change the spec |
+| Interview | The decisions only you can make, one at a time; the rest as blocks of defaults |
+| Spec | Write the spec |
+| Cold read | Size the spec against one builder's budget; a **cold reader** who saw no interview lists what a builder would have to guess |
+| Spec review | An adversarial reviewer checks the spec against the transcript and reports every contradiction |
+| Validation | `forge validate --seal` checks citations, coverage and verbatim fidelity, **seals** the spec with a hash, and writes `spec.json` beside it |
 | Handoff | Prints the `/trowel:build` and `/foundry:start` commands for this spec, with flags chosen from its size and from earlier runs in the repository |
 
 **Verbatim-fidelity gate:** Locked requirements must quote you word-for-word with a transcript citation, or the spec refuses to finalize.
+
+**`--brownfield` is deprecated** and no longer maintained. It still works: it adds a node-by-node flow confirmation and a flow delta, for a single-flow feature built with foundry.
 
 **`/forge:amend` closes the loop.** After a build it reads the report, sorts what is open (unfinished work, a disputed requirement, something only a person can do, a failing check), asks you the decisions, updates and re-seals the spec, and prints a `/trowel:build … --after RUN` command that builds on top of the earlier run.
 
@@ -429,7 +433,7 @@ flowchart LR
 |---|---|
 | trowel | `trowel-archive/{run}/` — state, the spec as built and its index, the plan and slice briefs, every round's checks, each fixer's report, `report.md` and `report.json`. Code lands on the `trowel/{run}` branch |
 | foundry | `foundry-archive/{run}/` — every prompt, acceptance check, handoff, the defect ledger, the observations ledger, per-agent progress ledgers, and per-cycle stream roll-ups. Full audit trail; `migrate-archive.py` upgrades older archives in place. |
-| forge | `forge-specs/{slug}/` — `spec.md`, `transcript.md`, the decision ledger `decisions.md`, `report.md`, the survey, `cold-read.json`, `spec-size.json`, and `flow-delta.json` on brownfield runs |
+| forge | `forge-specs/{slug}/` — `spec.md` and `spec.json`, `transcript.md`, the decision ledger `decisions.md`, `report.md`, `handoff.md`, your `--prompt` text and `--context` file as `request.md` and `context.md`, `reality.md` and the survey, `cold-read.json`, `spec-size.json`, the review rounds, and `flow-delta.json` on brownfield runs (deprecated) |
 | adhoc / tldr | dotfiles in `~/.claude/` — survive `/clear` and compaction. adhoc logs every gate decision to `.adhoc-citations-log.jsonl` |
 | crew | `.crew/runs/` for resume |
 | tidy / damu | atomic commits — any applied change is one revert away |
@@ -477,10 +481,10 @@ flowchart LR
 
 | Adds | Where |
 |---|---|
-| **A run plan instead of modes** — each step is decided from the request and the code it touches; `--brownfield` is opt-in | `R-pre` |
-| **Fewer interview questions** — only decisions the code cannot settle are asked one by one; the rest come as blocks of defaults | `R2` |
-| **Cold read and size check** before the spec is reviewed | `R3.4` |
-| **A build order only when someone asked for one** | `R3` |
+| **A run plan instead of modes** — each step is decided from the request and the code it touches; `--brownfield` is opt-in | run plan |
+| **Fewer interview questions** — only decisions the code cannot settle are asked one by one; the rest come as blocks of defaults | interview |
+| **Cold read and size check** before the spec is reviewed | cold read |
+| **A build order only when someone asked for one** | spec |
 
 ### foundry 4.11.3 — Ansible templates can be cited, and a GRIND's touched files no longer lock every door
 
@@ -578,12 +582,12 @@ Shipped by run `thunder-viper` (162 defects, 22 cycles, 1,917 tests). Its own re
 
 | ID | Adds | Where |
 |---|---|---|
-| `INTV-01` | Implicit environmental facts captured as `A-AUTO-NNN` | forge R2 |
-| `TYPE-01` | Typed invariants / transitions / contracts tables, propagated byte-identical | forge R3 → foundry F0.5 |
-| `TYPE-02` | `spec_format_version` frontmatter; legacy specs build unchanged | forge R4 |
+| `INTV-01` | Implicit environmental facts captured as `A-AUTO-NNN` | forge implicit facts |
+| `TYPE-01` | Typed invariants / transitions / contracts tables, propagated byte-identical | forge spec → foundry F0.5 |
+| `TYPE-02` | `spec_format_version` frontmatter; legacy specs build unchanged | forge validation |
 | `EVID-01` | Cited evidence re-run server-side with provenance | foundry F1 |
 | `EVID-02` | Each artifact binds to a requirement ID | foundry F1 |
-| `PROBE-01` | Adversarial spec review before SPEC FORGED | forge R3.5 |
+| `PROBE-01` | Adversarial spec review before SPEC FORGED | forge spec review |
 | `TEST-01` | 8th stream derives property tests from contracts, runs code-blind | foundry F2 |
 | `INTENT-01` | Verifies no user answer got dropped in decomposition | foundry F0.7 |
 
