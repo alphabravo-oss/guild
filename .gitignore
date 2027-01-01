@@ -1,6 +1,10 @@
 __pycache__/
 *.pyc
 .venv/
+# forge and trowel have a pyproject.toml for pytest settings only, so `uv run` there
+# writes a lock with no packages in it. foundry's mcp-server lock is real and is tracked.
+/plugins/forge/uv.lock
+/plugins/trowel/uv.lock
 # Workflow-authoring plugins npm-install a Codex SDK under plugins/*/flows/,
 # which lands 300MB+ of node_modules in the tree. Nothing here is ever vendored.
 node_modules/
