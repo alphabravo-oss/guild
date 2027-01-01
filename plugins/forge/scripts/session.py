@@ -77,6 +77,16 @@ def tag_id(*contents: str) -> str:
             return drawn
 
 
+def has_tags(path: Path, kind: str) -> bool:
+    """Whether an earlier init put the user's text of this kind in this file, which it did exactly when it also saved its copy."""
+    return path.is_file() and re.search(rf"^<{kind}-[0-9a-f]{{8}}>$", path.read_text(encoding="utf-8", errors="replace"), re.MULTILINE) is not None
+
+
+def one_line(value: str) -> str:
+    """A value with each line break, and the blanks around it, made one space."""
+    return re.sub(r"\s*[\r\n]+\s*", " ", value)
+
+
 def quoted(value: str) -> str:
     """A value as it stands between the double quotes of a state.md frontmatter line.
 
@@ -84,7 +94,7 @@ def quoted(value: str) -> str:
     stays as it is: _front undoes nothing else, and a doubled one would come back
     doubled. A line break becomes a space, because each key is read from one
     line; request.md keeps the --prompt text with its line breaks."""
-    return re.sub(r"\s*[\r\n]+\s*", " ", value).replace('"', '\\"')
+    return one_line(value).replace('"', '\\"')
 
 
 def read_context(path: Path) -> bytes | None:
@@ -142,8 +152,10 @@ def create(root: Path, argv: list[str]) -> dict:
     a = parse(argv)
     if a["help"]:
         return {"help": text("usage.txt")}
-    name, out, no_survey = a["feature_name"], a["output_dir"], a["no_survey"]
-    sl = slug(name)
+    # The name and the focus stand in the prompts without tags, so neither may start a line of its own there.
+    name, focus = one_line(a["feature_name"]).strip(), one_line(a["focus_dirs"]).strip()
+    out, no_survey = a["output_dir"], a["no_survey"]
+    sl = slug(a["feature_name"])
     sdir = f"{out}/{sl}"
     raw = read_context(root / a["context_file"]) if a["context_file"] else None
     context = raw.decode("utf-8", errors="replace").rstrip("\n") if raw is not None else ""
@@ -155,12 +167,12 @@ def create(root: Path, argv: list[str]) -> dict:
         "SURVEY_DIR": f"{sdir}/survey", "REALITY_PATH": f"{sdir}/reality.md", "PHASE_DIR": f"{sdir}/phases",
         "TIMESTAMP": datetime.now().strftime("%Y-%m-%d"), "STARTED_AT": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "SESSION_DIR": sdir, "TAG_ID": tag_id(context, a["user_prompt"]),
-        "CONTEXT_PATH": f"{sdir}/context.md" if raw is not None else "", "REQUEST_PATH": f"{sdir}/request.md" if a["user_prompt"] else "",
+        "CONTEXT_PATH": f"{sdir}/context.md" if raw is not None else "",
         "FORGE_LINE": f"{shlex.quote(str(HERE / 'forge'))} --root {shlex.quote(str(root))} <command> --dir {shlex.quote(sdir)}",
-        "MAX_QUESTIONS": a["max_questions"], "USER_PROMPT": a["user_prompt"], "FOCUS_DIRS": a["focus_dirs"],
+        "MAX_QUESTIONS": a["max_questions"], "USER_PROMPT": a["user_prompt"], "FOCUS_DIRS": focus,
         "NO_SURVEY": "true" if no_survey else "false", "FIRST_PRINCIPLES": "true" if a["first_principles"] else "false",
         "PROJECT_LANG_SHOWN": lang or "unknown (the first look will tell)", "PLUGIN_ROOT": str(HERE.parent),
-        "FOCUS_SHOWN": a["focus_dirs"] or "none given; the run plan picks the target directories",
+        "FOCUS_SHOWN": focus or "none given; the run plan picks the target directories",
         "SURVEY_MODE": "off (--no-survey)" if no_survey else "decided by the run plan",
         "MAX_QUESTIONS_SHOWN": a["max_questions"] if int(a["max_questions"]) > 0 else "no limit",
     }
@@ -192,11 +204,13 @@ def create(root: Path, argv: list[str]) -> dict:
     (base / "phases").mkdir(exist_ok=True)
     # A second init of the same name starts the session over, so a copy this one was not given is removed with the rest:
     # a survey agent reads whichever of the two files is there, and an old one would hand it another run's request.
-    for rel, content in (("context.md", raw), ("request.md", a["user_prompt"].encode("utf-8") or None)):
-        if content is None:
-            (base / rel).unlink(missing_ok=True)
-        else:
+    # A file no earlier init wrote is the user's own and stays.
+    for rel, content, kind, shown_in in (("context.md", raw, "context", "phases/interview.md"),
+                                         ("request.md", a["user_prompt"].encode("utf-8") or None, "request", "start.md")):
+        if content is not None:
             (base / rel).write_bytes(content)
+        elif has_tags(base / shown_in, kind):
+            (base / rel).unlink(missing_ok=True)
     stamp = f"<!-- forge {version()} -->\n"  # /forge:resume and /forge:amend tell an older session by the missing line
     state = {k: x if k == "INTERVIEW_PROMPT" else quoted(x) for k, x in v.items()}
     for rel, body in (("phases/research.md", stamp + research), ("phases/interview.md", stamp + interview), ("phases/spec.md", stamp + spec),
@@ -214,8 +228,8 @@ def create(root: Path, argv: list[str]) -> dict:
         banner.append("Survey: SKIPPED (--no-survey)")
     else:
         banner.append("Survey: decided by the run plan")
-        if a["focus_dirs"]:
-            banner.append(f"Focus: {a['focus_dirs']}")
+        if focus:
+            banner.append(f"Focus: {focus}")
     if a["first_principles"]:
         banner.append("Mode: First Principles (challenges assumptions first)")
     if a["user_prompt"]:
