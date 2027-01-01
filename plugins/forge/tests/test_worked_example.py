@@ -95,6 +95,23 @@ def test_spec_headings_keep_their_text(part):
     assert re.findall(r"^## (.+)$", part(), re.MULTILINE) == SPEC_HEADINGS
 
 
+@pytest.mark.parametrize("part", [bare_format, worked_example])
+def test_format_version_is_the_validators_latest(part):
+    """Each fence has its own literal, and a version bump has to reach both."""
+    versions = re.findall(r"^spec_format_version:\s*(\S+)\s*$", part(), re.MULTILINE)
+    assert versions == [_forge().vs().LATEST_SPEC_FORMAT_VERSION]
+
+
+def test_bare_format_gives_both_requirement_sections_the_same_parts():
+    validator = _forge().vs()
+    functional, non_functional = (
+        re.findall(r"^### (.+)$", validator.extract_section(bare_format(), name), re.MULTILINE)
+        for name in ("Functional Requirements", "Non-Functional Requirements")
+    )
+    assert [h.split(" (")[0] for h in functional] == ["Locked", "Flexible", "Informational"]
+    assert non_functional == functional
+
+
 def test_bare_format_holds_only_what_a_spec_contains():
     """Headings, table rows, labels, slots and the generated-by lines. A line of plain prose, or a quoted note, is
     an instruction to the writer and belongs in the numbered rules."""

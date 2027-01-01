@@ -10,7 +10,7 @@ Builders and checkers trace by these IDs:
 - **US-NNN**: user stories
 - **FR-NNN**: functional requirements (lower-level than US)
 - **NFR-NNN**: non-functional requirements
-- **AC-NNN**: acceptance criteria (nested under a user story)
+- **AC-NNN**: acceptance criteria (nested under a user story or a functional requirement)
 - **OT-NNN**: observable truths (grouped by domain)
 - **GI-NNN**, **ST-NNN**, **CT-NNN**: rows of the three typed tables (`## Global Invariants`, `## State Transitions`, `## Contracts`)
 - **MS-NNN**: manual steps
@@ -29,7 +29,7 @@ spec_format_version: v2.1
 
 ## Problem Statement
 
-{what is missing or wrong today, and for whom} [derived from A-NNN, A-NNN]
+{one to three sentences synthesized from the interview} [derived from A-NNN, A-NNN]
 
 ## Global Invariants
 
@@ -115,6 +115,10 @@ spec_format_version: v2.1
 ### Flexible (Claude's discretion on approach)
 
 - **NFR-NNN** [derived from A-NNN]: {requirement in Claude's words}
+
+### Informational (context, not requirements)
+
+- {background fact} [from A-NNN]
 
 ---
 
@@ -442,17 +446,17 @@ None — no build order was requested; the builder plans its own.
 1. **Copy the example's shape, not its rows.** Take the headings, labels and table headers from the bare format as they stand, because the validator and the builders find parts of a spec by that text. Every row comes from this session: a row carried over from the example is a requirement nobody asked for.
 2. **Fill every slot or leave its line out.** A slot is text in `{...}`, or the bracketed or dotted placeholder in a heading. Left in the spec, it reads as a requirement with no content.
 3. **Show that you know this codebase.** Name the files, functions, patterns and conventions the survey found in every section they bear on, so that a developer can start coding without exploring first. A spec that could apply to any project is not finished.
-4. **Keep the Problem Statement to one to three sentences**, each with its citation, because it says what the answers say is wrong and nothing more.
+4. **Keep the Problem Statement to one to three sentences**, synthesized from the interview, because the sections after it hold the detail.
 5. **Give every user story two or more testable acceptance criteria**, at least one of them an error or edge case, because a story with only its happy path leaves the failure for the builder to decide.
 6. **Write each criterion so that it can be verified:** a specific HTTP status, a specific behavior. "Works correctly" cannot be checked.
-7. **Ground every story in an answer.** The `As a / I want / so that` line is your synthesis, and the citation shows what it rests on. When no answer supports a story, delete it and ask the user.
+7. **Synthesize the `As a / I want / so that` line from the user's answers.** The wording is yours, and the story's citation shows what it rests on.
 8. **In Codebase Integration, name files that exist**, with line numbers from the survey, so that the builder opens the right place.
 9. **Structure Non-Functional Requirements like Functional Requirements**, as Locked, Flexible and Informational, because a builder treats the three kinds the same way in both sections.
-10. **In Technical Design, show the current state and the proposed change**, since a change can only be checked against what was there. Each decision rests on an answer, when the user made it, or on a survey file, when the codebase already settled it. A preference of yours is neither, so a decision with no such source stays out.
+10. **In Technical Design, show the current state and the proposed change**, since a change can only be checked against what was there.
 11. **Follow the project's existing error handling**, and name the example you follow, so that the new code fails the way the rest does.
 12. **List every file that will be modified or created in the File Change Map**, and what happens in each, because the builder plans its work from it.
-13. **Write one Observable Truth for each thing the answers say a user or test must be able to observe**, including the error cases. State it from the user's side, so that reading the code or running a test can verify it. There is no number to reach: a truth no answer calls for measures something the user did not want. When something should be observable and no answer supports it, ask the user.
-14. **Put in Manual Steps what a person does and a build does not.** A builder can change this repository and run commands in it. A step that needs an administrator of another system, a credential, an approval or a production console goes here, and so does a requirement about how the work is delivered (commit order, pull requests, deploys). Nobody builds or checks this section; the build's report carries it to the person. So it holds only what the user said a person will do, or what the cold read showed no build can do and the user chose to keep; it is no place to avoid a decision. Say for each step whether it comes before the build can start or after it lands. When there are none, the section is this one line: `None — everything in this spec can be built and checked in the repository.`
+13. **Write one Observable Truth for each thing the answers say a user or test must be able to observe**, including the error cases. State it from the user's side, so that reading the code or running a test can verify it. There is no number to reach: a truth no answer calls for measures something the user did not want.
+14. **Put in Manual Steps what a person does and a build does not.** A builder can change this repository and run commands in it. A step that needs an administrator of another system, a credential, an approval or a production console goes here, and so does a requirement about how the work is delivered (commit order, pull requests, deploys). trowel does not build or judge this section; it carries it into its report for the person. So it holds only what the user said a person will do, or what the cold read showed no build can do and the user chose to keep; it is no place to avoid a decision. Say for each step whether it comes before the build can start or after it lands. When there are none, the section is this one line: `None — everything in this spec can be built and checked in the repository.`
 15. **Fill Build Order as "Build order" in the finalization sequence says**: one line for each dependency somebody stated, or the one line the worked example shows.
 16. **Base the Test Strategy on the project's own test patterns**, and name each test file to create or extend, so that the new tests run with the old ones. Verification commands belong here. Write each as it is typed from the repository root, with its directory when it runs somewhere else (`cd platform && npm run test:ui`), so that a builder runs it where it works.
 
@@ -469,7 +473,7 @@ The forms of a citation:
 - `[derived from A-NNN + survey/{file}.md]`: the user's decision combined with what the codebase has
 - `[from reality.md Research Findings]`: from online research
 
-17. **Give every item a citation.** An item with no source is something nobody said, and a builder cannot tell it from what the user decided; remove it, or ask the user and cite the answer. This covers:
+17. **Give every item a citation.** An item with no source is something nobody said, and a builder cannot tell it from what the user decided; remove it, or ask the user and cite the answer. A user story that no answer supports is deleted, and the user is asked. A preference of yours is not a source. This covers:
     - Problem Statement sentences
     - Scope bullets
     - user stories, and each acceptance criterion
