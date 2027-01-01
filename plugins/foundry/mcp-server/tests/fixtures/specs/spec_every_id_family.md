@@ -47,3 +47,10 @@ that vanishes from `schemas/vocab.py` is reported here by name.
 ## Observable Truths
 
 - **OT-001** [derived from A-001]: `# evidence-for: OT-001` binds evidence.
+
+## Manual Steps
+
+A manual step is not a requirement: a person does it, so no build can meet it.
+It is here so the sweep meets the `MS` prefix in a clean checkout.
+
+- **MS-001** [from A-001]: a person checks the report after the build lands.

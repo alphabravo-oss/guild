@@ -1815,8 +1815,13 @@ NON_REQUIREMENT_ID_PREFIXES: frozenset[str] = frozenset(
                     #   lines each cycle"). A roster row is a thing to CHECK,
                     #   not a thing the build owes — and FR-020's persisted
                     #   `rosters/<stream>.json` is where they live.
+        "MS",       # forge's `## Manual Steps` entries (MS-NNN): what a
+                    #   person does before the build starts or after it lands
+                    #   (a DNS change, a secret to create). No build can meet
+                    #   one, so it is not counted as a requirement the build
+                    #   owes.
     }
-)  # 13 non-requirement namespaces
+)  # 14 non-requirement namespaces
 
 #: The requirement-ID grammar. Built FROM the prefix set above rather than
 #: re-typed beside it, so the families are the single axis: add a prefix and
