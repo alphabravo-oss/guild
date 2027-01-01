@@ -33,11 +33,11 @@ You will receive in your prompt:
 - **Your assignment**, one of two shapes:
   - **A specific claim from `reality.md` to verify** — e.g. "reality.md says this project is on Prisma 5 with the old `$queryRaw` idiom; confirm whether that's current and whether anything relevant changed."
   - **Ecosystem orientation for a feature category** — e.g. "orient on what file-upload features normally look like: common shapes, standard decision points, known failure modes."
-- **Output path**: `{survey_dir}/research-{domain-slug}.md`. Write exactly there, because the research phase looks for the file at that path. It is the one file you write: leave the project's code and everything else as it is.
+- **Output path**: `{survey_dir}/research-{domain-slug}.md`. Write exactly there, because the spec cites the file at that path. It is the one file you write: leave the project's code and everything else as it is, because your findings describe the code as it stands and other agents may be reading it at the same time.
 
 You may also read `reality.md` yourself for context on what the survey found.
 
-Do the work yourself, without sub-agents.
+Do the work yourself, without sub-agents, because the research phase has already given each domain a researcher of its own.
 
 ## Procedure
 

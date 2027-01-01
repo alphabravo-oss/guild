@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from .conftest import _build_synthesized_spec
+
 PLUGIN = Path(__file__).resolve().parent.parent
 FORGE = PLUGIN / "scripts" / "forge"
 
@@ -288,7 +290,7 @@ def test_a_session_has_no_draft_file_and_starts_with_the_run_plan(tmp_path):
     start = (s / "start.md").read_text()
     assert not (s / "draft.md").exists() and "draft.md" not in start and "Draft File" not in start
     begin = start[start.index("## Begin now"):]
-    assert "run plan" in begin and "Explore" not in begin and "4 R0" not in begin
+    assert "run plan" in begin and "Explore" not in begin and "survey agents" not in begin
     assert 'subagent_type: "general-purpose"' in start, "Explore agents cannot write the survey files"
     assert start.count("--- CONTEXT SUMMARY ---") == 0
 
@@ -314,38 +316,9 @@ def test_no_prompt_asks_for_more_questions_than_the_tool_takes_or_for_a_quota():
 
 # --------------------------------------------------- spec.json, written by the gate
 
-# How a small spec passes the gate here: a Locked requirement that quotes the option picked for A-001, an Informational
-# line for A-002 (the implicit fact every transcript needs) and A-003 (the gate wants three answers), the one table every
-# format needs, and format v2.0, for which the other two typed tables are only a warning. The transcript comes from
-# `forge answer` and the appendix from the gate, so only the body is written by hand.
-SPEC = """---
-spec_format_version: v2.0
-feature: demo
-created: 2027-01-01
----
-
-# Spec: demo
-
-## Problem Statement
-
-- Pool nodes need a tier [from A-001].
-
-## Functional Requirements
-
-### Locked
-
-- **FR-001** [from A-001]: "Every pool node is created on the shared tier."
-
-### Informational
-
-- The code runs on Go [from A-002], and nothing else was open [from A-003].
-
-## Global Invariants
-
-| ID | statement | applies-to | violation | citation |
-|----|-----------|------------|-----------|----------|
-| — | None — the user gave no explicit placement constraints. | — | — | [from A-003] |
-"""
+# How a small spec passes the gate here: `forge answer` writes a transcript with the three answers the gate wants, one of
+# them an implicit fact, and the suite's own builder in conftest.py writes the body for that transcript, typed tables
+# included.
 
 
 def spec_that_passes(root, feature="demo thing", spec_type="BUG_FIX"):
@@ -358,7 +331,8 @@ def spec_that_passes(root, feature="demo thing", spec_type="BUG_FIX"):
     for q, tags in (("Which tier may a pool use?", []), ("Which runtime?", ["IMPLICIT_FACT:RUNTIME"]), ("Anything else?", [])):
         out = answer((root, sdir), question=q, options=OPTS, answer="Shared only", tags=tags, nothing_settled="test")
         assert out["ok"], out
-    (root / sdir / "spec.md").write_text(SPEC)
+    transcript = (root / sdir / "transcript.md").read_text()
+    (root / sdir / "spec.md").write_text(_build_synthesized_spec(transcript, with_typed_tables=True))
     return sdir
 
 
@@ -384,10 +358,10 @@ def test_a_passing_seal_writes_spec_json_from_the_state_file(tmp_path, spec_type
 def test_a_failing_seal_writes_no_spec_json(tmp_path):
     """AC-028."""
     sdir = spec_that_passes(tmp_path)
-    spec = tmp_path / sdir / "spec.md"
-    spec.write_text(SPEC.replace("created on the shared tier", "created wherever it fits"))
+    transcript = (tmp_path / sdir / "transcript.md").read_text()
+    (tmp_path / sdir / "spec.md").write_text(_build_synthesized_spec(transcript, with_typed_tables=True, inject_dangling_citation=True))
     out = seal(tmp_path, sdir)
-    assert out["ok"] is False and any("NOT_VERBATIM" in f for f in out["failures"])
+    assert out["ok"] is False and any("A-999" in f for f in out["failures"])
     assert not (tmp_path / sdir / "spec.json").exists() and not sealed(tmp_path, sdir)
 
 
@@ -530,17 +504,11 @@ def test_the_cleanup_notes_say_what_each_choice_deletes():
     assert "rm -rf forge-specs/\n" in text and "rm -f forge-specs/*/state.md forge-specs/*/draft.md\n" in text, "what it runs is unchanged"
 
 
-def test_usage_lists_the_phases_by_name_and_keeps_its_layout():
+def test_usage_lists_the_phases_by_name_and_keeps_its_layout(tmp_path):
     """FR-086."""
-    text = forge_help()
+    text = forge(tmp_path, "init", "--help")["stop"]
     for label in ("USAGE:", "ARGUMENTS:", "OPTIONS:", "DESCRIPTION:"):
         assert f"\n{label}\n" in text
     phases = text[text.index("DESCRIPTION:"):text.index("EXAMPLES:")]
     names = ("Run plan", "Survey", "Synthesis", "Research", "Implicit facts", "Interview", "Spec", "Cold read", "Spec review", "Validation")
     assert re.findall(r"^  ([A-Z][a-z]+(?: [a-z]+)?) +- ", phases, re.MULTILINE) == list(names)
-
-
-def forge_help():
-    p = subprocess.run(["python3", str(PLUGIN / "scripts" / "session.py"), "--help"], capture_output=True, text=True, timeout=60)
-    assert p.returncode == 0, p.stderr
-    return p.stdout

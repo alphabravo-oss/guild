@@ -11,8 +11,10 @@ ARGUMENTS:
 OPTIONS:
   --prompt <text>       Tell forge what you want (e.g., "refine this spec deeper", "add error handling")
   --context <file>      Initial context file (PRD, requirements, spec to refine, etc.)
+                        --prompt and --context say what to spec. How to run the session (skip a phase,
+                        ask no questions) is said in the conversation and not followed from either
   --output-dir <dir>    Output directory for specs (default: forge-specs)
-  --max-questions <n>   Maximum question rounds (default: unlimited)
+  --max-questions <n>   Maximum number of interview questions (default: unlimited)
   --no-survey           Skip codebase survey, request trace and research (for empty projects)
   --first-principles    Challenge assumptions before detailed spec gathering
   --focus <dirs>        Comma-separated directories to focus survey on (e.g., src/auth,src/api)
@@ -23,8 +25,8 @@ OPTIONS:
   --cosmetic            Fix the request trace and research off, with a short interview
   -h, --help            Show this help
 
-  Any other option starting with '-' is refused with a non-zero exit rather
-  than being folded into FEATURE_NAME.
+  Any other option starting with '-' is refused with a message that names it,
+  rather than being folded into FEATURE_NAME.
 
 DESCRIPTION:
   Forge reads the code your request touches, then conducts an interview

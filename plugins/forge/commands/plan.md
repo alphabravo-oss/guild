@@ -45,13 +45,13 @@ Keep it to a few minutes, because its only job is to make the five decisions bel
 
 | Step | Run it when | Otherwise |
 |---|---|---|
-| **Survey** | The target holds code. Scope every survey agent to the target directories, not the repository. More than 20 source files in the target: four survey agents, one per area. 20 or fewer: one survey agent that writes all four survey files. | The target is a new directory in an existing repository: one survey agent reads the nearest sibling (the closest existing service, package or page of the same kind) for the conventions the new code must follow, and writes `survey/architecture.md` only. The repository is empty: skip the survey, as `--no-survey` does. |
+| **Survey** | The target holds code. Scope every survey agent to the target directories, not the repository, because a map of unrelated packages is of no use to the specification. More than 20 source files in the target: four survey agents, one per area. 20 or fewer: one survey agent that writes all four survey files. | The target is a new directory in an existing repository: one survey agent reads the nearest sibling (the closest existing service, package or page of the same kind) for the conventions the new code must follow, and writes `survey/architecture.md` only. The repository is empty: skip the survey, as `--no-survey` does. |
 | **Request trace** (part of the survey) | At least one name from the request has a hit in the code, so the request changes or builds on something that exists. The section "Survey rules" below says how it is done. | Nothing the request names exists yet, or the change is text only (copy, docs, a styling value, a version bump with no API change). |
 | **Research** | The request adds a dependency the manifests do not declare, upgrades one, or relies on an external API, a protocol, or library behaviour that differs between versions. Research those claims and nothing else, because the others are settled by the code. | Skip it, as the research phase describes. |
 | **Interview depth** | The interview always runs. Start with the request-vs-code mismatches and the decisions the request leaves open, in that order. | When the first look and the survey leave three or fewer open decisions (typical of a text-only change or a narrow bug fix), ask those, confirm scope and acceptance in one question, and offer to finalize. Leave the general question progression out, because its rounds would only add questions this change does not need. |
 | **Flow delta** | The user passed `--brownfield` or asks for it. Then follow the section "Brownfield" at the end of this file. | The first look leaves it off. Suggest it only when both hold: the user has said the spec will be built with Foundry, and the request is one flow with one place it attaches to the existing code. |
 
-The synthesis runs whenever a survey ran. The implicit facts phase, the spec, the cold read, the spec review and the validation always run. The implicit facts phase asks only about the environment facts that bear on the request, so on a text-only change it may ask nothing.
+The implicit facts phase, the spec, the cold read, the spec review and the validation always run. The implicit facts phase asks only about the environment facts that bear on the request, so on a text-only change it may ask nothing.
 
 **The spec type shapes the survey.** Add one of these lines to each survey prompt:
 
@@ -70,7 +70,7 @@ The synthesis runs whenever a survey ran. The implicit facts phase, the spec, th
 | `--greenfield` | Request trace off. The survey reads only for conventions. |
 | `--cosmetic` | Request trace off, research off, short interview. |
 | `--brownfield` | Flow delta on. |
-| `--no-survey` | Survey, request trace and research off. The synthesis goes with the survey. |
+| `--no-survey` | Survey, request trace and research off. |
 
 When a flag contradicts the first look (`--cosmetic` on a request that changes behaviour, `--greenfield` on a request that names code which exists), keep the flag, because the user chose it, and ask the question below.
 
@@ -99,7 +99,7 @@ When the work is pre-divided, ask the user via `AskUserQuestion` before the surv
 - `one combined spec`: one spec over every unit. State the expected size (units × their done-when lines) and that a builder may take it as one long sequential build.
 - `abort`
 
-Record the answer in the transcript and in `state.md` as `unit_plan:`. Whether the order the units are listed in is a build order is settled when the spec is written, as the section "Build order" in `phases/spec.md` says.
+Record the answer in the transcript and in `state.md` as `unit_plan:`, so that a resumed session has it. Whether the order the units are listed in is a build order is settled when the spec is written, as the section "Build order" in `phases/spec.md` says.
 
 ## Phase execution order
 
@@ -107,7 +107,7 @@ The session prompt describes the survey and the synthesis in full. The later pha
 
 - **Run plan:** a first look at the request and its target code, which decides the steps below.
 - **Survey:** survey agents map the target directories, and trace the request through them. *Run plan: survey, request trace.*
-- **Synthesis:** read the survey files, write `reality.md`. *Runs when a survey ran.*
+- **Synthesis:** read the survey files, write `reality.md`. *The section "Phase: synthesis" says when it runs.*
 - **Research:** online research into the dependencies and external APIs the request adds or leans on. *Run plan: research.*
 - **Implicit facts:** the deployment, scale, runtime, version, security and network facts the user assumes, read from `reality.md` where possible and asked only where the answer would change this spec.
 - **Interview:** the decisions only the user can make, asked one at a time; the rest as blocks of defaults. *Run plan: interview depth.*
@@ -135,19 +135,19 @@ Every run has one of four types, because the type shapes the survey and a MIGRAT
 - REFACTOR: "extract", "split", "consolidate", "restructure", "reorganize", "clean up"
 - GREENFIELD: default if none of the above apply
 
-When two types fit the request, ask which one it is; that is one of the reasons the run plan is put to the user. If an interview answer later shows the type was wrong, correct `state.md` and say so, because `forge validate --seal` copies the type from there into `spec.json`.
+When two types fit the request, ask which one it is; that is one of the reasons the run plan is put to the user. What to do when an interview answer casts doubt on the type is in the interview phase, under "Spec type classification". Tell the user when the type changes, because it changes what the spec has to hold.
 
 The extra duties of a MIGRATION (a full source inventory and a destination naming rule) are in the interview phase, under "If spec_type is MIGRATION".
 
 ## Survey rules
 
-The run plan says whether the survey runs, with how many agents, and over which directories. The session prompt's section "Phase: survey" holds the agent prompts and says how they are put together and spawned. When the survey is off, go on to the next step the run plan switched on; there is nothing to synthesize then.
+The run plan says whether the survey runs, with how many agents, and over which directories. The session prompt's section "Phase: survey" holds the agent prompts and says how they are put together and spawned. When the survey is off, go on to the next step the run plan switched on.
 
-**Request trace (when the run plan switches it on).** A survey that only describes the codebase misses the cases where the request assumes something the code does not do. So add the block below to the end of each survey prompt, with `<feature name>` and `<dir>` (the session directory) filled in and the rest as it stands. It names the files that hold the request, because a survey agent sees neither this conversation nor the session prompt, and a request typed again for it would lose some of the user's words.
+**Request trace (when the run plan switches it on).** A survey that only describes the codebase misses the cases where the request assumes something the code does not do. The block below covers them. Fill in `<feature name>` and `<dir>` (the session directory) and leave the rest as it stands; the section "Phase: survey" says where it goes in each survey prompt. The block names the files that hold the request, because a survey agent sees neither this conversation nor the session prompt, and a request typed again for it would lose some of the user's words.
 
 ```
 REQUEST TRACE. The user's request is for: <feature name>. `forge init` saved what the user said about it in the session directory. Before you trace anything, read `<dir>/request.md` (what the user asked of this run, in their words) and `<dir>/context.md` (the document they supplied), whichever of the two exist. When neither does, the feature name is the whole request.
-Within your area, follow the code paths this request will touch, from where each starts (route, handler, command, job, page) to where it ends (query, write, render, external call). Read the code itself, because a name does not show what the code behind it does. Then add a section "## Request vs code" to your file listing, each with file:line:
+Within your area, follow the code paths this request will touch, from where each starts (route, handler, command, job, page) to where it ends (query, write, render, external call). Then add a section "## Request vs code" to your file listing, each with file:line:
 - what the request, or a document it cites, assumes that the code does not do today (a field that never reaches the caller, a check that only runs on another path, a symbol that does not exist or has moved);
 - code the request would change that nothing calls or renders;
 - the existing function, type or component each part of the request should reuse or mirror.

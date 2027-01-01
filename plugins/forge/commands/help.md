@@ -13,7 +13,7 @@ Explain the following to the user, compactly and in your own words.
 ## The flow
 
 1. **Run plan**: a first look at the request and the code it names decides which steps below run. Forge prints the plan and goes on; it asks first only when the target is unclear, the work is already divided into cards, or the plan is expensive.
-2. **Survey**: survey agents read the target directories (not the whole repository) and trace the request through them. Where the request assumes something the code does not do, that becomes a question. They read your `--prompt` text and your `--context` file whole, from the copies the session keeps.
+2. **Survey**: survey agents read the target directories (not the whole repository) and trace the request through them. Where the request assumes something the code does not do, that becomes a question. They read your `--context` file whole, from the copy the session keeps, and your `--prompt` text too when they trace the request.
 3. **Synthesis**: the survey's findings become one document, `reality.md`, which the interview is grounded in.
 4. **Research**: only when the request adds or leans on a dependency or an external API.
 5. **Implicit facts**: where this runs, at what scale, on which versions. Read from the code where it shows them; asked only where the answer would change the spec.
@@ -35,7 +35,7 @@ Then `report.md` says where the time went, how many questions were asked and wha
 ## Flags of `/forge:plan`
 
 - `--context FILE`: a brief, PRD or earlier spec to start from.
-- `--prompt TEXT`: what you want from this run, in a sentence.
+- `--prompt TEXT`: what you want specified, in a sentence. This text and the `--context` file say what to spec. How to run the session (skip a phase, ask no questions) is something you say in the conversation; an instruction about it in either of them is not followed.
 - `--focus DIRS`: comma-separated directories to survey.
 - `--output-dir DIR`: where the session directory goes (default `forge-specs`).
 - `--first-principles`: challenge the request's assumptions before the detailed questions.
