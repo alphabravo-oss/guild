@@ -189,13 +189,14 @@ def _front(sdir: Path, key: str) -> str:
     """One value from state.md's frontmatter, or "".
 
     A quoted value is read whole: `\\"` inside it is a double quote and a `#` is
-    text. An unquoted one ends at ` #` or at the end of the line."""
+    text. An unquoted one ends at ` #` or at the end of the line. After either, a
+    `#` starts a comment only when a space or a tab is before it."""
     p = sdir / "state.md"
     m = re.search(rf"^{key}:[ \t]*(.*)$", p.read_text(encoding="utf-8"), re.MULTILINE) if p.is_file() else None
     if not m:
         return ""
     # The second alternative reads a value whose inner quotes were not escaped, as sessions up to 4.17.0 wrote it.
-    quoted = re.match(r'"((?:\\"|[^"])*|.*)"[ \t]*(?:#.*)?$', m.group(1))
+    quoted = re.match(r'"((?:\\"|[^"])*|.*)"(?:[ \t]+#.*|[ \t]*)$', m.group(1))
     return quoted.group(1).replace('\\"', '"') if quoted else re.split(r"(?:^|\s)#", m.group(1), maxsplit=1)[0].strip()
 
 
@@ -280,13 +281,13 @@ def _next(text: str) -> int:
 def pick(options: list[dict], answer: str) -> tuple[int | None, bool]:
     """(1-based position of the option picked, whether it was the recommended one); (None, False) for an answer in the user's own words.
 
-    The answer is the picked label, or the label followed by the user's note. An
-    exact match is looked for before a label that begins the answer, so "Shared
-    only" is not taken for an option "Shared"; a label begins an answer only at
-    a word's end, so "Not sure" is not taken for an option "No"."""
+    The answer is the picked label, or the label followed by the user's note. Of
+    several labels that begin the answer the longest is the pick, so "Shared only"
+    is not taken for an option "Shared", with a note or without; a label begins an
+    answer only at a word's end, so "Not sure" is not taken for an option "No"."""
     labels = [str(o["label"]).strip() for o in options]
-    n = next((i for i, l in enumerate(labels, 1) if l == answer), None) or \
-        next((i for i, l in enumerate(labels, 1) if re.match(re.escape(l) + r"(?!\w)", answer)), None)
+    begins = [i for i, l in enumerate(labels, 1) if re.match(re.escape(l) + r"(?!\w)", answer)]
+    n = max(begins, key=lambda i: len(labels[i - 1]), default=None)
     return n, n is not None and labels[n - 1].endswith("(Recommended)")
 
 
@@ -539,18 +540,23 @@ def write_json(root: Path, sdir: Path) -> dict:
     """Write spec.json beside the sealed spec; returns what the command's line says about it.
 
     The values come from state.md and, on an amend, where state.md is gone, from
-    the spec.json already there. OSError when the file cannot be written."""
+    the spec.json already there. While state.md exists that file is no source: it
+    may be an earlier run's. OSError when the file cannot be written."""
     p = sdir / "spec.json"
-    try:
-        old = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        old = None
-    old = old if isinstance(old, dict) else {}
-    new = {"feature": _front(sdir, "feature_name") or str(old.get("feature") or ""),
-           "spec_type": _front(sdir, "spec_type") or str(old.get("spec_type") or "")}
+    if (sdir / "state.md").is_file():
+        new = {"feature": _front(sdir, "feature_name"), "spec_type": _front(sdir, "spec_type")}
+        no_source = "state.md did not give"
+    else:
+        try:
+            old = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            old = None
+        old = old if isinstance(old, dict) else {}
+        new = {k: str(old.get(k) or "") for k in ("feature", "spec_type")}
+        no_source = "neither state.md nor an existing spec.json gave"
     missing = [k for k, v in new.items() if not v]
     if len(missing) == 2:
-        return {"json": None, "note": "spec.json was not written: neither state.md nor an existing spec.json gave the feature and the spec_type"}
+        return {"json": None, "note": f"spec.json was not written: {no_source} the feature and the spec_type"}
     delta = next((f for f in (sdir / "flow-delta.json", sdir / "survey" / "flow-delta.json") if f.is_file()), None)
     if delta:
         new["flow_delta_path"] = os.path.relpath(delta.resolve(), root)
@@ -563,7 +569,7 @@ def write_json(root: Path, sdir: Path) -> dict:
         tmp.unlink(missing_ok=True)
     # One value known is enough to write the file: the handoff needs the name even when nobody set the type. The line says what is empty.
     return {"json": os.path.relpath(p.resolve(), root),
-            **({"note": f"{missing[0]} is empty in spec.json: neither state.md nor an existing spec.json gave it"} if missing else {})}
+            **({"note": f"{missing[0]} is empty in spec.json: {no_source} it"} if missing else {})}
 
 
 def cmd_validate(root: Path, sdir: Path, seal: bool) -> dict:
@@ -582,15 +588,11 @@ def cmd_validate(root: Path, sdir: Path, seal: bool) -> dict:
         done = {"ok": True, "sealed": "Sealed:" in out, "warnings": warns}
         if not seal:
             return done
-        if not done["sealed"]:
-            # `ok` true is read as "passed and sealed", so a pass whose seal was not written is not ok, and spec.json waits for the run that seals it.
-            why = re.search(r"could not be written: (.+)", out)
-            return {**done, **err(f"the spec passed the gate but the seal could not be written to {sdir / 'spec.md'}"
-                                  f"{': ' + why.group(1) if why else ''}; fix that and run it again")}
+        # A pass whose seal could not be written stays ok with `sealed` false, and spec.json is written all the same: it follows the gate's pass.
         try:
             return {**done, **write_json(root, sdir)}
         except OSError as e:
-            return {**done, **err(f"the spec is sealed but {sdir / 'spec.json'} could not be written: {e}; fix that and run it again")}
+            return {**done, **err(f"the spec passed the gate but {sdir / 'spec.json'} could not be written: {e}; fix that and run it again")}
     return {"ok": False, "error": "the gate refused the spec; fix every failure and run it again",
             "failures": fails or [out.strip()], "warnings": warns}
 

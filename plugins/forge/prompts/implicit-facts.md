@@ -11,7 +11,7 @@ Some facts about the environment the user takes for granted and never states: wh
 - FRAMEWORK_VERSION: major dependency versions (htmx 1.9, client-go 0.29)
 - SECURITY: compliance regime (SOC2, HIPAA, public/internal/regulated)
 - NETWORK: connectivity model (online, offline-first, air-gapped, multi-region)
-- OTHER: anything else; name the actual category in the entry body
+- OTHER: anything else; name the actual category in the entry body, because the tag says only OTHER
 
 ### Procedure
 
@@ -31,7 +31,7 @@ Some facts about the environment the user takes for granted and never states: wh
 4. **Sort each category the code does not show**, as the interview rule "Ask only what only the user can answer" sorts any decision, so that the user is asked only what would change this spec:
    - **No bearing on this request:** no requirement or acceptance criterion would read differently whatever the answer, such as the scale of a copy change or the network model of a refactor. Leave it out: ask nothing and record nothing.
    - **Bears on the request, and you would bet on one answer:** it is a default. Put it in the interview's first block of defaults as one sentence, and give the tag when the block is recorded.
-   - **Bears on the request, and you would not bet:** ask it by itself, now. Cite the file or finding that raised it, phrase it in the terms of this feature ("for a workloads page: which Kubernetes API versions must it support?" rather than "what is your deployment target?"), and give concrete options, so the user can see what depends on the answer. Record the answer with `forge answer`, with `[IMPLICIT_FACT:CATEGORY]` in `"tags"`.
+   - **Bears on the request, and you would not bet:** ask it by itself, now. Cite the file or finding that raised it, phrase it in the terms of this feature ("for a workloads page: which Kubernetes API versions must it support?" rather than "what is your deployment target?"), and give concrete options, so the user can see what depends on the answer. Record the answer with `forge answer`, with `IMPLICIT_FACT:CATEGORY` in `"tags"`.
 5. If the user declines to answer one you asked, still record a tagged A-NNN whose body is "User declined to specify [IMPLICIT_FACT:CATEGORY]". A decline tells a builder the constraint is open; silence does not.
 
 The transcript needs at least one tagged entry, auto-discovered or answered, because the validator checks for it. On a repository with a manifest, RUNTIME is always one.
