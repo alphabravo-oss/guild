@@ -1125,7 +1125,17 @@ def check_arch_invariants_populated(
     gi_entries = re.findall(
         r"^\s*[-*]\s+\*\*GI-\d+\*\*", gi_section, re.MULTILINE
     )
-    if not gi_entries:
+    # A table row states an invariant as well as a bullet does. The ID cell
+    # may be padded or bold (`GI-001`, `**GI-001**`) but holds nothing else.
+    # A row whose content is the "None — ..." sentinel is not an entry, even
+    # when its ID cell carries a GI id.
+    gi_rows = [
+        cells
+        for cells in _iter_table_rows(gi_section)
+        if re.fullmatch(r"GI-\d+", cells[0].strip("* "))
+        and not any(TYPED_SENTINEL_RE.match(cell) for cell in cells[1:-1])
+    ]
+    if not gi_entries and not gi_rows:
         report.fail(
             f"MISSING_GI_ENTRIES: transcript has "
             f"{len(arch_tagged)} ARCH_INVARIANT-tagged answer(s) "
@@ -1191,7 +1201,7 @@ def check_spec_format_version(body: str, report: Report) -> tuple[int, int]:
             f"SPEC_FORMAT_VERSION_UNKNOWN: spec declared "
             f"spec_format_version={declared!r} which is not in the "
             f"known allowlist {sorted(KNOWN_SPEC_FORMAT_VERSIONS)}. "
-            f"Phase 3 / TYPE-02 enforces a strict allowlist; bumping "
+            f"The allowlist is strict; bumping "
             f"a version requires editing KNOWN_SPEC_FORMAT_VERSIONS "
             f"in validate-spec.py AND the SPEC TEMPLATE literal in "
             f"prompts/spec.md together (cross-script alignment is "
@@ -1278,7 +1288,8 @@ def check_implicit_facts(
                 f"A_AUTO_MISSING_CITATION: {aid} has no [from <source>] "
                 f"citation in body. Auto-discovered facts must cite the "
                 f"source file or section that determined them (e.g., "
-                f"[from survey/architecture.md] or [from R1.5 research])."
+                f"[from survey/architecture.md] or "
+                f"[from reality.md Research Findings])."
             )
 
     # Rule 3: Non-skippable extraction (WARN in Phase 1, FAIL in Phase 3).
@@ -1296,18 +1307,16 @@ def check_implicit_facts(
             # Specs declaring v2.1+ hard-fail; v2.0 / missing-frontmatter
             # specs still warn-only (backwards-compat for legacy v4.2.0
             # specs in dependent projects). The message text is identical
-            # between branches so the Phase 3 coordination tokens
-            # (spec_format_version, Phase 3, TYPE-02) remain grep-stable.
+            # between branches.
             _msg = (
                 "IMPLICIT_FACT_SKIPPED: transcript has answers but no "
-                "[IMPLICIT_FACT:CATEGORY]-tagged entries. The R1.75 "
-                "implicit-fact extraction sub-step did not run or did not "
-                "emit any auto-facts/user-answered facts. Re-run with R1.75 "
-                "active, or add at least one A-AUTO-NNN entry citing "
-                "reality.md. NOTE: this is a WARNING in Phase 1 to preserve "
-                "v4.2.0 backwards-compatibility; Phase 3 (TYPE-02) upgrades "
-                "this to a hard FAILURE for specs declaring "
-                "spec_format_version >= v2.1."
+                "[IMPLICIT_FACT:CATEGORY]-tagged entries. The implicit facts "
+                "phase did not run or did not emit any "
+                "auto-facts/user-answered facts. Run the implicit facts "
+                "phase, or add at least one A-AUTO-NNN entry citing "
+                "reality.md. NOTE: this is a hard FAILURE for specs "
+                "declaring spec_format_version >= v2.1, and a WARNING for "
+                "older specs to preserve v4.2.0 backwards-compatibility."
             )
             if spec_version_tuple >= (2, 1):
                 report.fail(_msg)
@@ -1346,9 +1355,8 @@ def check_typed_sections(
          (0.7) with TYPED_ROW_PARAPHRASE (hard fail).
 
     Phase 2 ↔ Phase 3 coordination: rule 1 ships as report.warn() with
-    TYPE_TABLES_MISSING / spec_format_version / Phase 3 / TYPE-02 tokens
-    in the warning text. Phase 3 reads spec_format_version frontmatter
-    and upgrades to report.fail() when >= v2.1. Search TYPE_TABLES_MISSING
+    TYPE_TABLES_MISSING / spec_format_version in the warning text.
+    Phase 3 reads spec_format_version frontmatter and upgrades to report.fail() when >= v2.1. Search TYPE_TABLES_MISSING
     in this file for the upgrade site (one-line edit, no re-author).
 
     Rules 2 and 3 ship as hard fails immediately — they only fire when
@@ -1379,17 +1387,15 @@ def check_typed_sections(
             # Phase 3 / TYPE-02: severity is gated on spec_format_version.
             # Specs declaring v2.1+ hard-fail; v2.0 / missing-frontmatter
             # specs still warn-only. Message text identical across
-            # branches for grep-stability of TYPE_TABLES_MISSING /
-            # spec_format_version / Phase 3 / TYPE-02 tokens.
+            # branches.
             _msg = (
                 f"TYPE_TABLES_MISSING: spec is missing the "
                 f"'## {heading_lower.title()}' typed section or its markdown "
-                f"table. Phase 6 PROBE-01, Phase 7 TEST-01, and Phase 8 "
-                f"INTENT-01 require these typed tables as their citation "
-                f"surface. NOTE: this is a WARNING in Phase 2 to preserve "
-                f"v4.2.0 backwards-compatibility; Phase 3 (TYPE-02) upgrades "
-                f"this to a hard FAILURE for specs declaring "
-                f"spec_format_version >= v2.1."
+                f"table. The spec review and the checks that run on the "
+                f"built code cite the rows of these typed tables. NOTE: this "
+                f"is a hard FAILURE for specs declaring "
+                f"spec_format_version >= v2.1, and a WARNING for older specs "
+                f"to preserve v4.2.0 backwards-compatibility."
             )
             if spec_version_tuple >= (2, 1):
                 report.fail(_msg)
@@ -1483,8 +1489,9 @@ def check_typed_sections(
                         f"Survey-derived facts go in '## Technical Design' "
                         f"prose, never in typed tables. Reject reasons: "
                         f"'[derived from ...]', '[from survey/...]', "
-                        f"'[from R1.5 research]', '[from A-AUTO-NNN]' are "
-                        f"all forbidden in typed-row citations."
+                        f"'[from reality.md Research Findings]', "
+                        f"'[from A-AUTO-NNN]' are all forbidden in "
+                        f"typed-row citations."
                     )
                     continue
                 cited_aid = cite_match.group(1)
