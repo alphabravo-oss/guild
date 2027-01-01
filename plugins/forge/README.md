@@ -85,7 +85,7 @@ forge-specs/
     ├── start.md           # The session's opening instructions
     ├── state.md           # Run plan + spec_type + phase (kept current by forge); deleted once the spec is sealed
     ├── phases/            # The later phases' rules, read when the run reaches each; the first line names the forge version
-    ├── events.jsonl       # When each forge command ran, and which option each answer picked
+    ├── events.jsonl       # When init, each answer, size, appendix, review, validate, handoff and amend ran, and which option each answer picked
     ├── spec-size.json     # Cold read: the spec against one builder's budget
     ├── cold-read.json     # Cold read: the reader's findings
     ├── spec-review.json   # Spec review: the reviewer's latest verdict and flags

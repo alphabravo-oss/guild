@@ -151,9 +151,9 @@ for p in forge trowel adhoc tldr; do claude plugin install "$p@guild"; done
 > no warning, exit 0. Install in a loop, or one command per plugin.
 
 ```bash
-/forge:plan "workloads page listing running pods with status and logs"   # → forge-specs/workloads-page/spec.md
-/trowel:build forge-specs/workloads-page/spec.md                         # → built, checked, reported
-/forge:amend                                                             # → decide what the report left open
+/forge:plan "workloads page" --prompt "list running pods with status and logs"   # → forge-specs/workloads-page/spec.md
+/trowel:build forge-specs/workloads-page/spec.md                                 # → built, checked, reported
+/forge:amend                                                                     # → decide what the report left open
 ```
 
 Forge ends its run by printing the build command for that spec, flags included, ready to paste into a new session.
