@@ -19,7 +19,11 @@ PROMPT_DIRS = ("commands", "prompts", "agents")
 # A plain-text screen: its capital section labels and indented, wrapped lines are its layout.
 PLAIN_TEXT = "prompts/usage.txt"
 
-CAPITAL_WORDS = re.compile(r"\b(MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|NOT|ONLY|STOP|FIRST|AND|OR)\b")
+# The edges of a whole word. An underscore ends the word, as in the emphasis _so_ and __so__, unless it joins it to
+# another letter or digit, as in NOT_VERBATIM and R0_SURVEY.
+START, END = r"(?<![^\W_])(?<![^\W_]_)", r"(?![^\W_])(?!_[^\W_])"
+
+CAPITAL_WORDS = re.compile(START + r"(MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT|NOT|ONLY|STOP|FIRST|AND|OR)" + END)
 
 # Tokens from a closed vocabulary that are capitals by design. They are taken out of a line before its capitals are
 # judged, so none is split into one of the words above and a heading may hold one. No others are listed, because a
@@ -29,6 +33,7 @@ ALLOWED_TOKENS = (
     "DEPLOYMENT", "SCALE", "RUNTIME", "FRAMEWORK_VERSION", "SECURITY", "NETWORK", "OTHER",
     "ARCH_INVARIANT", "IMPLICIT_FACT",
     "GREENFIELD", "MIGRATION", "BUG_FIX", "REFACTOR",
+    "HIGH", "MEDIUM", "LOW",
     "DANGLING_CITATION", "NOT_VERBATIM", "LOCKED_QUOTE_IS_LABEL", "SURVEY_ONLY_REQUIREMENT",
     "UNCITED_ANSWERS", "TYPED_ROW_PARAPHRASE", "TYPED_ROW_BAD_CITATION", "REVIEWER_ORDER_VIOLATION",
     "R0_SURVEY", "R1_SYNTHESIZE", "R1_5_RESEARCH", "R2_INTERVIEW", "R3_SPEC", "R4_VALIDATE",
@@ -36,16 +41,21 @@ ALLOWED_TOKENS = (
 )
 ALLOWED = re.compile("|".join(rf"(?<!\w){re.escape(t)}(?!\w)" for t in ALLOWED_TOKENS))
 
-CODES = re.compile(r"\b(PROBE-01|INTENT-01|TEST-01|[Pp]hase 7|PHASE 7)\b")
-PHASE_LABEL = re.compile(r"(?<![\w-])R(?:-pre|[0-4](?:\.\d+)?)\b")
+CODES = re.compile(START + r"(PROBE-01|INTENT-01|TEST-01|[Pp]hase 7|PHASE 7)" + END)
+PHASE_LABEL = re.compile(START + r"R(?:-pre|[0-4](?:\.\d+)?)" + END)
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 FENCE = re.compile(r"^[\s>]*(`{3,}|~{3,})([^`]*)$")
 HEADING = re.compile(r"^ {0,3}#{1,6}\s+(.*)$")
 
-# Names that keep their own capitals inside a heading: products, Claude Code's tools, and short forms.
-PROPER_NAMES = {"Forge", "Trowel", "Foundry", "Claude", "Code", "Git", "GitHub", "Markdown", "Python",
-                "Read", "Write", "Edit", "Glob", "Grep", "Bash", "Agent", "Task", "I",
+# Names that keep their own capitals inside a heading: products, Claude Code's tools, short forms, and the one file
+# name without a dot. A name that is also an ordinary English word is not here; NAME_IN_USE says when it is a name.
+PROPER_NAMES = {"Forge", "Trowel", "Foundry", "Claude", "Git", "GitHub", "Markdown", "Python", "Glob", "Grep", "Bash",
+                "I", "README",
                 "API", "CLI", "HTTP", "ID", "IDs", "JSON", "MCP", "PRD", "SQL", "UI", "URL", "YAML"}
+# "Code" is a name in "Claude Code". Read, Write and Edit are names in a list of tools, and a list is known by a tool
+# in it that is no ordinary word: "Grep, Glob and Read" is one, "Read and Write" is not. Anywhere else, use backticks.
+_TOOL, _AND = r"(?:Read|Write|Edit|Glob|Grep|Bash)", r"(?:, (?:and |or )?| and | or )"
+NAME_IN_USE = re.compile(rf"\bClaude Code\b|\b(?=(?:{_TOOL}{_AND})*(?:Glob|Grep|Bash)\b){_TOOL}(?:{_AND}{_TOOL})+\b")
 # Products and commands written in lower case, which may open a heading.
 LOWER_CASE_NAMES = {"forge", "trowel", "foundry"}
 
@@ -64,11 +74,13 @@ def _heading_problem(title: str) -> str | None:
     """Sentence case: a capital opens the heading, and after that only a name has one.
 
     Not judged, because their capitals are their own: text in backticks, a {{SLOT}}, an allowed token, an ID such
-    as US-001, and any word holding a dot, slash, underscore, digit, leading dash or inner capital (a file name, a
-    flag, AskUserQuestion). A capital after a colon, a full stop, a question mark or a number such as "4." opens a
-    new sentence and passes. Each part of a hyphenated word is judged, so "Codebase-Grounded" fails.
+    as US-001, and any word holding a dot, underscore, leading dash or inner capital, or a slash or digit beside a
+    lower-case letter (a file name, a flag, AskUserQuestion). A word such as INPUT/OUTPUT, with a slash or digit and
+    no lower-case letter, is no path; it passes only when each part is a name or a number, as in API/CLI. A capital
+    after a colon, a full stop, a question mark or a number such as "4." opens a new sentence and passes. Each part
+    of a hyphenated word is judged, so "Codebase-Grounded" fails.
     """
-    title = re.sub(r"\{\{\w+\}\}", "x_", CODE_SPAN.sub("x_", title))
+    title = NAME_IN_USE.sub("x_", re.sub(r"\{\{\w+\}\}", "x_", CODE_SPAN.sub("x_", title)))
     title = re.sub(r"\b[A-Z]+-(?:NNN|\d+)\b", "x_", ALLOWED.sub("x_", title))
     opens = True
     for raw in title.split():
@@ -77,7 +89,8 @@ def _heading_problem(title: str) -> str | None:
         if not word or word.isdigit():
             opens = opens or ends
             continue
-        if not (re.search(r"[._/\d]|^-|[a-z][A-Z]", word) or word in PROPER_NAMES
+        if not (re.search(r"[._]|^-|[a-z][A-Z]|[/\d].*[a-z]|[a-z].*[/\d]", word)
+                or all(part in PROPER_NAMES or part.isdigit() for part in word.split("/"))
                 or (opens and word in LOWER_CASE_NAMES)):
             first, *rest = word.split("-")
             if opens and first[:1].islower() and raw == title.split()[0]:

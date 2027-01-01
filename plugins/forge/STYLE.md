@@ -19,7 +19,7 @@ The reader of a prompt file is a model that follows it once, in a session, with 
 
 ## What a reviewer checks
 
-No test covers these. They are for the person reviewing a change.
+The style test does not check these. They are for the person reviewing a change. Other tests catch part of the rules on pointers and on text that code matches, such as a numbered pointer in `commands/resume.md` or a changed spec heading in `prompts/spec.md`, so a green suite does not settle either.
 
 - **A rule is stated in one file**, the one whose phase applies it. Another file that needs the rule points at it by name, because two copies drift apart.
 - **A rule carries its reason**, in the same sentence or the next. A reader who knows why can handle the case the rule did not foresee. Where nobody can find the reason, leave the rule without one and say so in the change; do not invent one.
