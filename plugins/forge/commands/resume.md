@@ -33,12 +33,13 @@ Then STOP — do not continue.
 
 ### If state files exist:
 
-For each `forge-specs/*/state.md` file found (exclude `forge-draft.md`), read the YAML frontmatter to extract:
-- `feature_name` — The human-readable feature name
-- `started_at` — When the interview was started
-- `phase` — Which phase was in progress (R0_SURVEY, R1_SYNTHESIZE, R2_INTERVIEW, R3_SPEC, R4_VALIDATE)
+For each `forge-specs/*/state.md` found, run forge's status command on its directory. It works the phase out from the files the session holds (the `phase:` line in the state file is only a copy of this) and prints one JSON line with `phase`, `model`, `questions`, and `max_questions` when a limit was set:
 
-Then present the list to the user using AskUserQuestion with options like:
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" status --dir forge-specs/<slug>
+```
+
+Read `feature_name` and `started_at` from the state file's frontmatter. Then present the list to the user using AskUserQuestion with options like:
 - Option 1: "Feature Name A (started: 2026-01-15, phase: R2_INTERVIEW)"
 - Option 2: "Feature Name B (started: 2026-01-17, phase: R0_SURVEY)"
 
@@ -46,44 +47,44 @@ Then present the list to the user using AskUserQuestion with options like:
 
 Once the user selects an interview:
 
-1. Read the full state file content (includes the complete prompt)
-2. Read the draft spec file at `forge-specs/*/draft.md` if it exists
-3. Check the `phase` field to determine where to resume:
+1. Read the full state file (it includes the opening prompt, the run plan under `run_plan:` when one was written, and the session's paths).
+2. Read `transcript.md` in full and run `forge ledger`: together they are everything the interview has settled so far. A `draft.md` left by an older forge can be ignored.
+3. Resume from the phase `forge status` printed. `forge <command>` below is the command above with another subcommand.
 
-### Resume from R0_SURVEY:
-- Check which survey files already exist in the survey directory
-- Re-spawn any missing survey agents
-- Then continue to R1 → R2 → R3 → R4
+### R0_SURVEY
+- No survey file and no answer exists yet. If the state file has no `run_plan:`, read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md` (do not run the `forge init` it names) and do its RUN PLAN first look.
+- Then run the steps the plan switched on: the survey, or, when the plan or `--no-survey` skips it, straight to `phases/research.md`.
 
-### Resume from R1_SYNTHESIZE:
-- Read existing survey files
-- Write the reality document
-- Continue to R2 → R3 → R4
+### R1_SYNTHESIZE
+- Some survey files exist and `reality.md` does not. Check them against the run plan, spawn again any agent whose file is missing, then write the reality document.
 
-### Resume from R2_INTERVIEW:
-- Read the reality document (if survey was performed)
-- Read the draft spec to understand what's been gathered
-- Continue the interview from where it left off
-- Tell the user: "Resuming interview for: [FEATURE_NAME]. I'll review the draft and continue."
+### R1_5_RESEARCH
+- `reality.md` exists and nothing has been asked. Read `phases/research.md`. If `reality.md` has no `## Research Findings` section, do R1.5 as the run plan says; then R1.75.
 
-### Resume from R3_SPEC or R4_VALIDATE:
-- Read all gathered information
-- Generate/complete the spec
+### R2_INTERVIEW
+- Read the reality document (if a survey ran) and `phases/interview.md`.
+- If no transcript entry is tagged `[IMPLICIT_FACT:...]` yet, finish R1.75 (`phases/research.md`) first.
+- Continue the interview from the last answer in the transcript: sort what is still open into the two piles of rule 4. Do not ask again what the ledger shows as settled.
+- Tell the user: "Resuming interview for: [FEATURE_NAME], after [last A-NNN]."
+
+### R3_SPEC or R4_VALIDATE
+- A spec has been written. Read `phases/spec.md` and take up its FINALIZATION SEQUENCE where the files show it stopped: no `cold-read.json` means the cold read (step 5) is next; no passed review means step 6; `R4_VALIDATE` means the review passed and the gate (step 7) is next. If the user had more to add, return to R2 first.
 
 ## RULES AND FINALIZATION (the same as /forge:plan)
 
-A resumed interview follows the same rules as a fresh one, and they live in two places:
+A resumed interview follows the same rules as a fresh one. They are on disk in the session directory:
 
-1. **The prompt stored in the state file** you just read, and the phase files it names (`phases/research.md`, `phases/interview.md`, `phases/spec.md` beside the state file): every phase, the interview rules, the spec template and its verbatim-fidelity rules. Read the file for the phase you are resuming before you continue. A session started by an older forge has no phase files; its state file holds everything.
-2. **The text of the `/forge:plan` command.** Read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md` in full now. Do not run the `forge init` command it names: the session already exists. From it you need the run plan (for a run stopped before R2), the survey rules, and the **FINALIZATION SEQUENCE**, which is the only copy of the steps.
+1. **The prompt stored in the state file**, and the phase files it names (`phases/research.md`, `phases/interview.md`, `phases/spec.md` beside the state file): every phase from R1.5 on, the interview rules, the spec template and its verbatim-fidelity rules, and the **FINALIZATION SEQUENCE**, which is the only copy of the steps. Read the file for the phase you are resuming before you continue.
+2. **A session started by an older forge** may have a `phases/spec.md` with no FINALIZATION SEQUENCE heading, or no phase files at all. Then read `${CLAUDE_PLUGIN_ROOT}/prompts/finalization.md` for the sequence (where it says `{{PLUGIN_ROOT}}`, that is `${CLAUDE_PLUGIN_ROOT}`), and where the session's own text says to write the appendix by hand, run `forge appendix` in its place.
+3. **The run plan and the survey rules** are in `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`. Read it only for a run stopped before R2.
 
-When the user says "done", "finalize", "finished", or similar, follow that FINALIZATION SEQUENCE in full: the transcript appendix, the cold read (step 4.2), the spec review (step 4.5), the validator gate (step 5), the JSON spec, the progress file, the build handoff (step 9.5), then `<promise>SPEC FORGED</promise>`. A resumed spec passes the same gates as any other; none is skipped because the interview was interrupted.
+The model for the spec-reviewer spawn is whatever `forge review-brief` prints as `model`: the option as it was when the session started.
 
-One difference: forge's `model` option is substituted only when `/forge:plan` itself runs. Read from a file, the two model lines in `plan.md` show an unsubstituted placeholder, which its own rules treat as "option unset": spawn the spec reviewer (and the flow-mapper, in a brownfield run) with no `model` parameter.
+When the user says "done", "finalize", "finished", or similar, follow that FINALIZATION SEQUENCE in full, from the spec body to `<promise>SPEC FORGED</promise>`. A resumed spec passes the same gates as any other; none is skipped because the interview was interrupted.
 
 If the state file says `mode: brownfield`, also read `${CLAUDE_PLUGIN_ROOT}/references/brownfield.md` in full before continuing: it replaces R0 and R2 for that run.
 
-`forge <command>` in the session's instructions is `"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root <project root> <command> --dir <the session directory>`; use this path, not the one the state file recorded, which may be an older install. Answers are recorded with `forge answer` only. A session started before 4.16 has no `decisions.md`: the command starts one, and it holds only what is settled from here on.
+`forge <command>` in the session's instructions is `"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root <project root> <command> --dir <the session directory>`; use this path, not the one the state file recorded, which may be an older install; the same goes for the plugin path written inside the phase files. Answers are recorded with `forge answer` only. A session started before 4.16 has no `decisions.md`: the command starts one, and it holds only what is settled from here on.
 
 Paths come from the state file's frontmatter (`spec_path`, `json_path`, `progress_path`, `transcript_path`), not from this text.
 

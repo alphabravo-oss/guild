@@ -15,7 +15,7 @@ In brownfield mode, R0 produces a grounded flow graph instead of the four-agent 
 
 1. Spawn ONE `flow-mapper` agent (full content of `${CLAUDE_PLUGIN_ROOT}/../foundry/agents/flow-mapper.md` as prompt, or `subagent_type: "foundry:flow-mapper"` if registered).
 
-   **Model for this spawn.** Resolve it as the BROWNFIELD section of the `/forge:plan` command says (that text stays in the command because the `model` option is substituted only there), and state the resolved outcome before spawning.
+   **Model for this spawn.** It comes from forge's `model` option, which code read when the session started. Use the `model` value the `forge init` line printed, or run `forge status` for it. When it is an empty string the option is unset: pass no `model` parameter at all (an empty `model` is a malformed spawn), and the agent's own frontmatter decides. Otherwise pass it as the `model` parameter. Before spawning, say which in your response (`spawning flow-mapper with model=<value>` or `spawning flow-mapper with no model parameter (option unset)`): forge keeps no spawn log, so that line is the record.
 
 2. Input to flow-mapper:
    - `project_root`: the target codebase.
@@ -25,7 +25,7 @@ In brownfield mode, R0 produces a grounded flow graph instead of the four-agent 
 3. Wait for flow-mapper to complete.
 4. Flow-mapper writes `flow-graph.json` to the survey directory. Validate it opens and the `validation: "passed"` summary was returned. If `scope_exceeded: true`, ask the user to narrow the scope and re-run — do not proceed with an incomplete graph.
 
-**Important:** the four V2 Explore agents (architecture, data, surface, infra) do NOT run in V3 brownfield. Their output (codebase reality) is captured structurally by the flow graph.
+**Important:** the four V2 survey agents (architecture, data, surface, infra) do not run in V3 brownfield. Their output (codebase reality) is captured structurally by the flow graph.
 
 ### R1 — shared with V2
 
@@ -174,7 +174,7 @@ When the user says "done" / "finalize" in brownfield:
    - `Observable Truths`: derived from the delta's terminal_slices (for Foundry's assayer, which still reads spec.md).
    - `## Flow Delta Reference`: path to flow-delta.json. This is the signal to Foundry's decompose that V3 mode applies.
    - `## Global Invariants`: any `[ARCH_INVARIANT]`-tagged transcript answers (same as V2).
-   - `## Appendix: Interview Transcript`: verbatim transcript.md (same as V2).
+   - `## Appendix: Interview Transcript`: not written by you. Run `forge appendix` after writing the body; it attaches transcript.md (same as V2).
 3. Write both `spec.md` and `flow-delta.json` to the session output directory.
 4. Write the JSON spec with a new top-level field `flow_delta_path` pointing to `flow-delta.json`. Foundry will use this to detect V3 mode.
 5. Run the deterministic gate: `forge validate --seal` — if the script reports failures specific to V3 idioms it doesn't understand yet, log them to `concerns.md` and proceed (V3-aware validator is future work).

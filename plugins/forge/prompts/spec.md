@@ -1,25 +1,23 @@
 
 ## PHASE R3: SPEC — Generate Foundry-Ready Specification
 
-When the user says "done", "finalize", "finished", or similar, generate the specification.
+The FINALIZATION SEQUENCE above says when each part of this phase happens. This section is the template for the spec body and the rules it is written by.
 
 ### SPEC FORMAT (Foundry-Compatible)
 
-The spec MUST use these ID schemes for foundry traceability:
+The spec uses these ID schemes, which builders and checkers trace by:
 - **US-NNN**: User Stories
 - **FR-NNN**: Functional Requirements (lower-level than US)
 - **NFR-NNN**: Non-Functional Requirements
 - **AC-NNN**: Acceptance Criteria (nested under US/FR)
-- **OT-NNN**: Observable Truths (per domain, min 5 each — foundry verification targets)
+- **OT-NNN**: Observable Truths (grouped by domain; one for each thing the answers say a user or test must be able to observe — there is no number to reach)
 
 ### SPEC PHILOSOPHY
 
-You know this codebase. The spec should reflect that. Do NOT generate a generic spec that could
-apply to any project. Every section should reference specific files, functions, patterns, and
+You know this codebase, and the spec should show it: a spec that could apply to any project is not
+finished. Every section should reference specific files, functions, patterns, and
 conventions discovered during the survey. A developer reading this spec should be able to start
 coding immediately without exploring the codebase themselves.
-
-Take your time. A thorough spec prevents weeks of back-and-forth during implementation.
 
 ### SPEC TEMPLATE
 
@@ -35,7 +33,7 @@ spec_format_version: v2.1
 
 ## Problem Statement
 
-> **Every sentence in this section MUST end with a `[from A-NNN]` or `[derived from A-NNN, A-NNN]` citation.** No unsourced prose.
+> **Every sentence in this section ends with a `[from A-NNN]` or `[derived from A-NNN, A-NNN]` citation.** No unsourced prose.
 
 [1-3 sentences synthesized from interview, each followed by its transcript citation.] [derived from A-NNN, A-NNN]
 
@@ -50,11 +48,11 @@ Each row in this table is an architectural-placement or cross-cutting invariant 
 | GI-001 | "exact quoted user text describing a placement rule"               | {which files/layers}      | {concrete example of what NOT to do}                 | [from A-NNN] |
 | GI-002 | "next invariant — verbatim quote of the user's words"              | {which files/layers}      | {violation example}                                  | [from A-NNN] |
 
-**Sentinel example** (use this exact shape if the user gave no `[ARCH_INVARIANT]`-tagged answers in R2 — exactly one row, replacing `A-003` with the framing answer that justified the conclusion):
+**Sentinel row** (use this shape if the user gave no `[ARCH_INVARIANT]`-tagged answers in R2 — exactly one row; `A-NNN` is the answer that shows why, and the words after the dash say why in this feature's own terms):
 
-| —      | None — the user gave no explicit placement constraints.            | —                         | —                                                    | [from A-003 reasoning — user described feature as a stateless CSS color change] |
+| —      | None — the user gave no explicit placement constraints.            | —                         | —                                                    | [from A-NNN reasoning — {why, from that answer}] |
 
-*(Do NOT leave the table empty; do NOT skip the table; do NOT invent invariants. The sentinel row is the explicit-acknowledgement signal — PROBE-01 R3.5 reviewer can cite it back at the user if the transcript actually does suggest a placement rule.)*
+*(An empty or missing table is rejected, and an invented invariant is copied into every builder's prompt. The sentinel row states that none was given, so the R3.5 reviewer can check that against the transcript.)*
 
 ---
 
@@ -66,14 +64,14 @@ Each row in this table is a state transition the user described ("when X happens
 
 | ID     | from-state | to-state  | trigger                       | guard                  | citation     |
 |--------|------------|-----------|-------------------------------|------------------------|--------------|
-| ST-001 | RUNNING    | COMPLETED | casting reaches DONE          | ASSAY signs off        | [from A-NNN] |
-| ST-002 |            | RUNNING   | F0.5 emits casting prompt     | F0.9 VALIDATE passes   | [from A-NNN] |
+| ST-001 | PENDING    | ACTIVE    | user confirms their email     | token has not expired  | [from A-NNN] |
+| ST-002 |            | PENDING   | POST /api/signup              | email not yet registered | [from A-NNN] |
 
-**Sentinel example** (use this exact shape if the transcript has no state-machine language — exactly one row, replacing `A-005` with the framing answer that justified the conclusion):
+**Sentinel row** (use this shape if the transcript has no state-machine language — exactly one row, cited as above):
 
-| —      | —          | —         | None — this feature has no state transitions | —      | [from A-005 reasoning — user described feature as a stateless CSS color change] |
+| —      | —          | —         | None — this feature has no state transitions | —      | [from A-NNN reasoning — {why, from that answer}] |
 
-*(Sentinel row is REQUIRED if there are no transitions — the heading without a table or with an empty table is rejected by validate-spec.py at SPEC FORGED. Do NOT generate plausible-sounding transitions from spec prose; the validator's content-difference rule (Jaccard ≥0.7) will reject paraphrased rows with `TYPED_ROW_PARAPHRASE`.)*
+*(With no transitions the sentinel row is required: the validator rejects a heading with no table or an empty one. A row comes from a transition the user described, not from the spec's own prose; the validator rejects a row that paraphrases this section's prose as `TYPED_ROW_PARAPHRASE`.)*
 
 ---
 
@@ -88,19 +86,19 @@ Note: this is the **user-stated observable contract layer**. The implementation-
 | ID     | surface                  | input                             | output                                            | errors                                       | citation     |
 |--------|--------------------------|-----------------------------------|---------------------------------------------------|----------------------------------------------|--------------|
 | CT-001 | POST /api/login          | {email: string, password: string} | {token: string, expires_at: ISO8601}              | 401 invalid_credentials, 429 rate_limited    | [from A-NNN] |
-| CT-002 | Foundry-Accept-Casting   | casting_id (string)               | {accepted: bool, provenance: {sha256, mtime}}     | INVALID_CASTING_ID, EVIDENCE_MISMATCH        | [from A-NNN] |
+| CT-002 | `report export` (CLI)    | --format json\|csv, --since DATE   | the report on stdout, exit 0                      | exit 2 unknown format, exit 3 no rows        | [from A-NNN] |
 
-**Sentinel example** (use this exact shape if the transcript has no observable contracts — exactly one row, replacing `A-012` with the framing answer that justified the conclusion):
+**Sentinel row** (use this shape if the transcript has no observable contracts — exactly one row, cited as above):
 
-| —      | None — no observable contracts beyond internal helper signatures | —                                 | —                                                 | —                                            | [from A-012 reasoning — user said this is a build-script edit] |
+| —      | None — no observable contracts beyond internal helper signatures | —                                 | —                                                 | —                                            | [from A-NNN reasoning — {why, from that answer}] |
 
-*(Sentinel row is REQUIRED if there are no contracts. Same hallucination ban as `## State Transitions` — the validator will reject paraphrased rows with `TYPED_ROW_PARAPHRASE`.)*
+*(With no contracts the sentinel row is required. As in `## State Transitions`, a row comes from what the user described; a paraphrase of this section's prose is rejected as `TYPED_ROW_PARAPHRASE`.)*
 
 ---
 
 ## Scope
 
-> **Every bullet MUST carry a citation.** If you can't cite a transcript answer that supports a scope item, the item doesn't belong in the spec.
+> **Every bullet carries a citation.** If you can't cite a transcript answer that supports a scope item, the item doesn't belong in the spec.
 
 ### In Scope
 - [Scope item] [from A-NNN]
@@ -140,7 +138,7 @@ Note: this is the **user-stated observable contract layer**. The implementation-
 
 ## Functional Requirements
 
-> **Locked requirements MUST quote the user verbatim with a transcript citation. Flexible requirements cite the source answer but may be Claude-worded. Informational items are background context only.**
+> **Locked requirements quote the user verbatim with a transcript citation. Flexible requirements cite the source answer but may be Claude-worded. Informational items are background context only.**
 
 ### Locked (implement exactly as specified — direct quotes from transcript)
 
@@ -165,7 +163,7 @@ Note: this is the **user-stated observable contract layer**. The implementation-
 
 ## Non-Functional Requirements
 
-Same Locked/Flexible/Informational structure as Functional Requirements. Every Locked NFR must quote the user.
+Same Locked/Flexible/Informational structure as Functional Requirements. Every Locked NFR quotes the user.
 
 - **NFR-001** [from A-NNN]: "exact quoted measurable metric from user"
 
@@ -241,7 +239,7 @@ Exactly which files are touched and what happens in each. **Every row cites the 
 
 These are verification targets for foundry's INSPECT/ASSAY phases. Each must be (a) independently verifiable by reading code or running a test AND (b) traceable to a transcript answer that justifies why it's a truth worth observing.
 
-> **Every OT must cite a transcript answer.** Observable Truths that have no transcript source are Claude-generated assertions — they're testable in isolation but unanchored to anything the user actually wanted, so they measure the wrong thing. If you can't cite a source, ask the user a follow-up question instead of inventing an OT.
+> **Every OT cites a transcript answer.** An Observable Truth with no transcript source is testable but anchored to nothing the user wanted, so it measures the wrong thing. Write one for each observable thing the answers call for, and no more: there is no count to reach per domain. If something should be observable and no answer supports it, ask the user; do not invent it.
 
 ### Domain: [domain-name]
 - **OT-001** [from A-NNN]: [user-perspective verifiable statement — e.g., "A user with 'admin' role can access GET /api/admin"]
@@ -269,7 +267,7 @@ None — everything in this spec can be built and checked in the repository.
 
 ## Build Order
 
-> **Write an order here only when someone asked for one.** A builder takes every ordering in a spec as binding: a chain of phases that each depend on the one before reads as "this cannot be split or run in parallel", and the whole spec is then built by one builder however large it is. Forge used to write three phases into every spec as its own sequencing. Do not: the builder plans the work from the requirements and the code, and does it better with the code in front of it.
+> **Write an order here only when someone asked for one.** A builder takes every ordering in a spec as binding: a chain of phases that each depend on the one before reads as "this cannot be split or run in parallel", and the whole spec is then built by one builder however large it is. Do not add phases or sequencing of your own: the builder plans the work from the requirements and the code, and does it better with the code in front of it.
 
 List only dependencies the user stated in an answer, or a source document states, one per line, each naming what needs what and citing where it was said:
 
@@ -310,36 +308,28 @@ Key files, functions, and patterns from the survey that inform this spec:
 | `services/users.go:UserService` | Pattern template for new service | [from survey/architecture.md] |
 | `middleware/auth.go:RequireAuth` | Where permission checks plug in | [from survey/architecture.md] |
 | `tests/integration/users_test.go` | Pattern template for integration tests | [from survey/architecture.md] |
-
----
-
-## Appendix: Interview Transcript (EMBEDDED VERBATIM)
-
-> **This is the source of truth.** Every citation marker (`[from A-NNN]`, `[derived from A-NNN]`) in the spec above resolves to an answer block below. Foundry teammates, PROVE, TRACE, and human reviewers all read the spec and the transcript as one document — no separate file lookups, no broken references. If a cite in the body refers to an A-NNN that does not appear below, that is hallucination and R4 validation fails.
-
-*At R3 finalization, read `transcript.md` and paste its full body verbatim below this paragraph. Do not summarize, rephrase, or truncate. If the transcript is long, it is still embedded in full — downstream agents skim for the cited A-NNN they care about.*
-
-[Transcript content pasted here at finalization time]
 ```
+
+**The body ends at `## Codebase References`. You do not write the appendix.** `forge appendix` puts the whole of `transcript.md` under the body as `## Appendix: Interview Transcript (EMBEDDED VERBATIM)`, and `forge validate` refreshes it before the gate runs, so it always holds every answer, including the ones the cold read and the review add. Every `[from A-NNN]` in the body resolves to an answer block there; builders and checkers read the spec and the transcript as one document.
 
 ### SPEC WRITING RULES
 
-1. Every US MUST have 2+ testable ACs including at least one error/edge case
+1. Every US has 2 or more testable ACs, at least one of them an error or edge case
 2. Every AC must be verifiable (not "works correctly" — specific HTTP status, specific behavior)
-3. Every "Codebase Integration" section must reference REAL files with line numbers from the survey
-4. The File Change Map must list EVERY file that will be modified or created
+3. Every "Codebase Integration" section references files that exist, with line numbers from the survey
+4. The File Change Map lists every file that will be modified or created
 5. Observable Truths must be user-perspective, verifiable, and include error cases
-6. The Build Order section holds only dependencies someone stated, each cited; verification commands belong in Test Strategy. Write each command as it is typed from the repository root, with its directory when it runs somewhere else (\`cd platform && npm run test:ui\`), so a builder runs it where it works
+6. The Build Order section holds only dependencies someone stated, each cited; verification commands belong in Test Strategy. Write each command as it is typed from the repository root, with its directory when it runs somewhere else (`cd platform && npm run test:ui`), so a builder runs it where it works
 7. Test strategy must reference actual test patterns and name specific test files to create
 8. Technical Design must show current state AND proposed changes (not just proposed)
 9. Error handling must follow the project's existing pattern (reference specific examples)
-10. Do NOT use placeholder text — every example in the spec should be real and specific
+10. No placeholder text: the template's example rows and `{...}` slots are replaced by this feature's own content, or the row is left out
 
 ### VERBATIM-FIDELITY RULES (HARD CONSTRAINTS)
 
-These rules are non-negotiable. If any of them fails, the spec cannot be finalized — go back to the interview or fix the spec.
+The validator checks these in code. If one fails, the spec cannot be finalized: go back to the interview or fix the spec.
 
-**Core principle:** the transcript is the source of truth. The spec is an index over the transcript organized into structured sections foundry can consume. **Every bullet, every table row, every requirement, every Observable Truth, every file change, every phase task in the spec MUST be traceable to a transcript answer OR to a survey file.** Unsourced prose is forbidden.
+**Core principle:** the transcript is the source of truth. The spec is an index over the transcript organized into structured sections foundry can consume. **Every bullet, table row, requirement, Observable Truth, file change, manual step and build-order line in the spec traces to a transcript answer or to a survey file.** A line with no source is something nobody said, and a builder cannot tell it from what the user decided.
 
 **Citation syntax:**
 - `[from A-NNN]` — direct; the item quotes or restates a single transcript answer
@@ -351,11 +341,11 @@ These rules are non-negotiable. If any of them fails, the spec cannot be finaliz
 
 **Rules:**
 
-11. **Every Locked FR, NFR, AC, and GI MUST contain a double-quoted string that is a byte-identical substring of some A-NNN answer in `transcript.md`, or of what that answer accepted.** When the answer picked an option, the quote may come from that option's line in the Q-NNN block of the same number; when it accepted a block of defaults, from the default's sentence in that Q-NNN. Text of an option the user did not pick is never quotable. **The quote must state the decision by itself.** A quote that is only an option label ("As the card says", "Accept all", "Yes, approve it") is not a requirement: a builder reading it cannot tell what to build, and the validator rejects it as `LOCKED_QUOTE_IS_LABEL`. Quote the option's description. Not a paraphrase, not a close approximation, not "in other words" — the user's literal words inside quotes. If you cannot find a quotable answer for a requirement you believe is Locked, either (a) re-classify it as Flexible, or (b) ask the user the missing question before finalizing. Never invent the quote.
+11. **Every Locked FR, NFR, AC, and GI contains a double-quoted string that is a byte-identical substring of some A-NNN answer in `transcript.md`, or of what that answer accepted.** When the answer picked an option, the quote may come from that option's line in the Q-NNN block of the same number; when it accepted a block of defaults, from the default's sentence in that Q-NNN. Text of an option the user did not pick is never quotable. **The quote must state the decision by itself.** A quote that is only an option label ("As the card says", "Accept all", "Yes, approve it") is not a requirement: a builder reading it cannot tell what to build, and the validator rejects it as `LOCKED_QUOTE_IS_LABEL`. Quote the option's description. Not a paraphrase, not a close approximation, not "in other words" — the user's literal words inside quotes. If you cannot find a quotable answer for a requirement you believe is Locked, either (a) re-classify it as Flexible, or (b) ask the user the missing question before finalizing. Never invent the quote.
 
-    **Words a later answer replaced are not requirements.** Where the transcript has a \`**Replaces:** A-NNN — "..."\` line, write the requirement from the later answer and cite the later answer; do not quote the replaced words, do not restate them, and do not add a note that they were replaced.
+    **Words a later answer replaced are not requirements.** Where the transcript has a `**Replaces:** A-NNN — "..."` line, write the requirement from the later answer and cite the later answer; do not quote the replaced words, do not restate them, and do not add a note that they were replaced.
 
-12. **Every item in the spec MUST carry a citation marker** using the syntax above. This applies to:
+12. **Every item in the spec carries a citation marker** using the syntax above. This applies to:
     - Problem Statement sentences
     - Scope bullets (In Scope, Out of Scope)
     - User Stories (each US gets a citation; each AC gets a citation)
@@ -365,14 +355,14 @@ These rules are non-negotiable. If any of them fails, the spec cannot be finaliz
     - Observable Truths
     - Technical Design decisions (Data Model, API Design, Architecture, Error Handling rows)
     - File Change Map rows
-    - Implementation Phase tasks (cite the requirement they implement, which in turn cites the transcript)
+    - Manual Steps (MS-NNN) and Build Order lines
     - Codebase References
     - Global Invariants (GI-NNN)
-    Items without citations are hallucination and MUST be removed or backed by a follow-up question. **Unsourced = doesn't exist.**
+    An item with no citation is removed, or backed by a follow-up question to the user.
 
-13. **The `## Global Invariants` section MUST be populated from transcript answers tagged `[ARCH_INVARIANT]` during R2.** If no answers were tagged, write "None — the user gave no explicit placement constraints" explicitly. Do NOT generate plausible-sounding invariants; that is hallucination, and foundry decompose will propagate hallucinated constraints into every casting.
+13. **The `## Global Invariants` table is filled from transcript answers tagged `[ARCH_INVARIANT]` during R2**, one row each. If no answers were tagged, write the sentinel row ("None — the user gave no explicit placement constraints"). An invariant nobody stated is copied into every builder's prompt as a hard constraint, so do not write one.
 
-14. **Claude's gloss is NEVER authoritative, and never carries the meaning.** If a reader needs the gloss to know what to build, the quote is the wrong quote: replace it under rule 11. If you include a gloss after a quoted Locked item for reading convenience, it MUST be labeled "Claude's gloss (not authoritative)". The quote is the requirement; the gloss is navigation.
+14. **Claude's gloss is not authoritative, and never carries the meaning.** If a reader needs the gloss to know what to build, the quote is the wrong quote: replace it under rule 11. If you include a gloss after a quoted Locked item for reading convenience, label it "Claude's gloss (not authoritative)". The quote is the requirement; the gloss is navigation.
 
 15. **Survey citations (`[from survey/{file}.md]`) are allowed for Technical Design, Codebase Integration, Codebase References and File Change Map only, and `[from reality.md ...]` for Informational items only.** These sections describe codebase reality (the survey found it, not the user). Every other section must have a transcript citation — if a User Story or Observable Truth is citing only a survey file with no user input backing it, that's Claude deciding what the user wants based on what the codebase looks like. That's exactly the drift this rule exists to prevent. Reality tells you what's there; the user tells you what to build. Conflate them and you build things nobody asked for.
 
@@ -380,13 +370,11 @@ These rules are non-negotiable. If any of them fails, the spec cannot be finaliz
 
 17. **If the transcript is empty or has fewer than 3 Q/A pairs, the spec cannot be finalized.** An interview with zero captured answers cannot produce a Locked requirement or a properly-cited spec. Go back to R2.
 
-18. **The full `transcript.md` body MUST be embedded in the final spec as `## Appendix: Interview Transcript`**, pasted verbatim at finalization time. This makes the spec self-contained — downstream readers (foundry teammates, PROVE, TRACE, human reviewers) resolve every citation without opening another file. The appendix is not a summary; it is a byte-for-byte paste of the transcript file. If transcript.md is 10,000 lines, the appendix is 10,000 lines.
+18. **The whole of `transcript.md` is embedded in the final spec as `## Appendix: Interview Transcript`, and code puts it there**: `forge appendix` after the body is written, and `forge validate` again before the gate. This makes the spec self-contained: builders, checkers and human reviewers resolve every citation without opening another file. Do not write, edit or shorten the appendix yourself.
 
-19. **Synthesize the `## State Transitions` table from transcript at R3.** Walk the transcript for state-machine language ("when X happens, Y becomes Z"; "after step N, transition to step M"; "transitions from STATE_A to STATE_B"). One row per identified transition; ID format `ST-NNN`; `from-state` / `to-state` are state-name strings; `trigger` is the event/method/input that fires the transition; `guard` is the precondition; `citation` is `[from A-NNN]` (the A-NNN whose body contains the transition language). If no transcript-grounded transitions exist, write the documented sentinel row. Do NOT generate plausible-sounding transitions from spec prose; the validator's content-difference rule (Jaccard ≥0.7) will reject paraphrased rows with `TYPED_ROW_PARAPHRASE`. Phase 6 PROBE-01, Phase 7 TEST-01, and Phase 8 INTENT-01 grep this table as their citation surface — REQUIRED.
+19. **Synthesize the `## State Transitions` table from transcript at R3.** Walk the transcript for state-machine language ("when X happens, Y becomes Z"; "after step N, transition to step M"; "transitions from STATE_A to STATE_B"). One row per identified transition; ID format `ST-NNN`; `from-state` / `to-state` are state-name strings; `trigger` is the event/method/input that fires the transition; `guard` is the precondition; `citation` is `[from A-NNN]` (the A-NNN whose body contains the transition language). If no transcript-grounded transitions exist, write the documented sentinel row. A row comes from a transition the user described, not from the spec's own prose; the validator rejects a row that paraphrases the section's prose (`TYPED_ROW_PARAPHRASE`). The spec reviewer and Foundry's test and intent checks read this table, so it is required.
 
-20. **Synthesize the `## Contracts` table from transcript at R3.** Walk the transcript for surface-defining language (function names, endpoints, handlers, CLI commands, observable signatures). One row per identified surface; ID format `CT-NNN`; `surface` is the endpoint/function/handler name; `input` / `output` describe shapes or types; `errors` lists error codes / conditions / HTTP statuses; `citation` is `[from A-NNN]`. If no transcript-grounded contracts exist, write the documented sentinel row. Same hallucination ban as rule 19 — the user-stated observable contract layer is distinct from the implementation-stated `## Technical Design` block; do NOT collapse one into the other. REQUIRED.
+20. **Synthesize the `## Contracts` table from transcript at R3.** Walk the transcript for surface-defining language (function names, endpoints, handlers, CLI commands, observable signatures). One row per identified surface; ID format `CT-NNN`; `surface` is the endpoint/function/handler name; `input` / `output` describe shapes or types; `errors` lists error codes / conditions / HTTP statuses; `citation` is `[from A-NNN]`. If no transcript-grounded contracts exist, write the documented sentinel row. As in rule 19, a row comes from what the user described. This table is what the user stated; `## Technical Design` is what the implementation will build; keep them apart. Required.
 
-21. **Citation form is Locked-only in typed-section rows.** Every row in `## Global Invariants`, `## State Transitions`, and `## Contracts` MUST cite `[from A-NNN]` where A-NNN is a Locked transcript answer (not survey, not R1.5 research, not A-AUTO-NNN). NO `[derived from A-NNN]` in typed rows. Survey-derived facts go in `## Technical Design` prose, never in typed tables. Sentinel rows are the one exception — their citation may be `[from A-NNN reasoning]` or `[from survey reasoning]` because they document the absence of the row, not the row itself. The validator enforces this via `TYPED_ROW_BAD_CITATION`.
-
-22. **The `## Global Invariants` section is now a 5-column table.** GI-NNN row IDs are preserved from prior versions (a v4.2.0 spec's `**GI-001** [from A-NNN]: "..."` bullet graduates to a `| GI-001 | ... | [from A-NNN] |` row — same identity). The `### Architectural Placement` and `### Cross-Cutting Technical Rules` subheadings are dropped; the `applies-to` column carries that information at row granularity. The "None — the user gave no explicit placement constraints" sentinel graduates from a bullet/paragraph to a sentinel ROW (rule 13's "write 'None — ...' explicitly" still applies, just in row form). Phase 3 (TYPE-02) future work adds `spec_format_version` frontmatter for versioned enforcement; severity-agnostic prose ("validator enforces", "REQUIRED") locks here so Phase 3's warn->fail upgrade is a single-line edit at validate-spec.py, not a re-author of the session prompt.
+21. **Citation form is Locked-only in typed-section rows.** Every row in `## Global Invariants`, `## State Transitions`, and `## Contracts` cites `[from A-NNN]` where A-NNN is an answer the user gave (not a survey file, not R1.5 research, not A-AUTO-NNN), and never `[derived from A-NNN]`. Survey-derived facts go in `## Technical Design` prose, never in typed tables. Sentinel rows are the one exception — their citation may be `[from A-NNN reasoning]` or `[from survey reasoning]` because they document the absence of the row, not the row itself. The validator enforces this via `TYPED_ROW_BAD_CITATION`.
 

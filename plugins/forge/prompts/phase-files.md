@@ -7,8 +7,8 @@ The instructions for every phase after R1 are **not in this prompt**. They are i
 |---|---|---|
 | R1.5 RESEARCH, or R1.75 when research is off | `{{PHASE_DIR}}/research.md` | PHASE R1.5 research and PHASE R1.75 implicit-fact extraction |
 | R2 INTERVIEW (before the first question) | `{{PHASE_DIR}}/interview.md` | PHASE R2: the interview rules, the transcript format, spec type and migration duties, any context the user supplied |
-| R3 SPEC (when the user says "done") | `{{PHASE_DIR}}/spec.md` | PHASE R3 template and its rules, PHASE R3.5 spec review, PHASE R4 validation, the JSON spec format |
+| R3 SPEC (when the user says "done") | `{{PHASE_DIR}}/spec.md` | The FINALIZATION SEQUENCE (the only copy of the steps, cold read included), PHASE R3 template and its rules, PHASE R3.5 spec review, PHASE R4 validation, the JSON spec format |
 
-Where the command's text says "the session prompt", it means this prompt and these three files together. If the conversation is summarized or resumed, read the file for the phase you are in again.
+Where the command's text says "the session prompt", it means this prompt and these three files together. If the conversation is summarized or resumed, run `forge status` (it prints the phase the session is in) and read the file for that phase again: everything needed from R1.5 on is in these files, not in the command's text.
 
 ---

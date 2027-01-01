@@ -18,7 +18,7 @@ must not be left to judgement. Three agents of its own (researcher, cold reader,
 1. **Run plan**: a first look at the request and the code it names decides which steps below run. Forge prints the plan
    and goes on; it asks first only when the target is unclear, the work is already divided into cards, or the plan is
    expensive.
-2. **Survey**: Explore agents read the target directories (not the whole repository) and trace the request through
+2. **Survey**: survey agents read the target directories (not the whole repository) and trace the request through
    them. Where the request assumes something the code does not do, that becomes a question.
 3. **Research**: only when the request adds or leans on a dependency or an external API.
 4. **Interview**: decisions only you can make are asked one at a time; the rest come as numbered blocks of defaults to

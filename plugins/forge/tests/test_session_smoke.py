@@ -32,8 +32,8 @@ def test_implicit_fact_phase_emitted(run_setup_forge):
     assert "implicit-fact" in lowered or "implicit_fact" in lowered, (
         "Expected an 'IMPLICIT-FACT' (or IMPLICIT_FACT) reference in prompt"
     )
-    assert "gap-list" in lowered, (
-        "Expected 'gap-list' reference in prompt (scout-then-ask procedure)"
+    assert "bear on this request" in lowered, (
+        "Expected R1.75 to ask only the categories that bear on the request"
     )
 
 
@@ -148,7 +148,7 @@ def test_spec_template_emits_typed_tables(run_setup_forge):
     #    "None — <reason> [from A-NNN ...]" shape.  This proves Plan 02-02's
     #    template teaches the synthesizer how to write a sentinel.
     sentinel_example_re = re.compile(
-        r"\|.*[Nn]one\s*[—\-]\s+.*[Ff]rom\s+A-\d+.*\|"
+        r"\|.*[Nn]one\s*[—\-]\s+.*[Ff]rom\s+A-(?:\d+|NNN).*\|"
     )
     assert sentinel_example_re.search(prompt), (
         "Expected at least one example sentinel row matching the documented "

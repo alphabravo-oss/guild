@@ -1,26 +1,17 @@
 
-## PHASE R1.75: IMPLICIT-FACT EXTRACTION — Full Closed-Vocab Batch (--no-survey fallback)
+## PHASE R1.75: IMPLICIT-FACT EXTRACTION — no survey
 
-R0/R1/R1.5 were skipped (--no-survey), so there is no reality.md to scout.
-Without a codebase reality doc, every closed-vocabulary category is a gap —
-the gap-list IS the full closed vocabulary. Ask the full closed vocabulary
-as one batched AskUserQuestion at the start of R2.
+There is no reality document to read the environment from, so the facts a builder needs about it come from the user. Ask only the ones that bear on this request.
+
+### The categories (closed vocabulary)
+
+DEPLOYMENT (where it runs), SCALE (request rate, data size, users), RUNTIME (language and version), FRAMEWORK_VERSION (major dependency versions), SECURITY (compliance regime, public or internal), NETWORK (online, offline-first, air-gapped, multi-region), and OTHER (name the actual category in the entry body).
 
 ### Procedure
 
-1. Compose a single AskUserQuestion with six sub-questions (one per category):
-   DEPLOYMENT, SCALE, RUNTIME, FRAMEWORK_VERSION, SECURITY, NETWORK.
-2. Phrase each as a brief plain-language prompt. The user can answer "skip"
-   or "N-A" for any.
-3. After the user responds, record SIX A-NNN entries with `forge answer`
-   (R2 rule 8; the first carries the question, the rest repeat it), each
-   tagged with the relevant [IMPLICIT_FACT:CATEGORY] in `"tags"`. Bodies are the user's
-   verbatim answer (or "User declined to specify [IMPLICIT_FACT:CATEGORY]"
-   for skipped categories).
-4. Then proceed to PHASE R2 INTERVIEW with normal free-form questions.
+1. Pick the categories whose answer would change a requirement or an acceptance criterion of this feature. For something new that is usually RUNTIME and DEPLOYMENT, plus any the request itself raises. A category with no bearing on the request is not asked.
+2. Ask them at the start of R2. One AskUserQuestion call takes up to four questions, so they fit in one call, or two when more than four bear. Each is a question of its own with 2 to 4 concrete options phrased for this feature.
+3. Record each one separately with `forge answer` (R2 rule 8): its own question, its own options, the user's answer verbatim, and `[IMPLICIT_FACT:CATEGORY]` in `"tags"`. If the user declines one, record it with the body "User declined to specify [IMPLICIT_FACT:CATEGORY]".
+4. Then go on with the interview.
 
-### Validator Contract (same as scout-then-ask path)
-
-Same enforcement — at least one [IMPLICIT_FACT:CATEGORY] tag must appear in
-the transcript before SPEC FORGED.
-
+The validator refuses a spec whose transcript has answers and none tagged `[IMPLICIT_FACT:CATEGORY]`, so at least one category is always asked.

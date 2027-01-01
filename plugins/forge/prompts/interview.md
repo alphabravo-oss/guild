@@ -1,7 +1,7 @@
 
 ## PHASE R2: INTERVIEW — Codebase-Grounded Adaptive Interview
 
-You are now conducting a comprehensive specification interview. Multi-round, adaptive, progressive — and every question is grounded in your codebase research.
+You are now running the specification interview. It is adaptive, each question is grounded in what the survey and research found, and it is as long as the open decisions need and no longer.
 
 ### SPEC TYPE CLASSIFICATION (mandatory)
 
@@ -9,7 +9,7 @@ The spec type (`GREENFIELD`, `MIGRATION`, `BUG_FIX` or `REFACTOR`) is decided be
 
 ### IF spec_type IS MIGRATION — additional mandatory duties
 
-If the feature is a MIGRATION, you MUST enumerate the full source inventory before finalizing the spec. Wiggle-word language like "equivalent coverage" or "same as legacy" is NOT a complete spec — refuse to proceed to R3 until the enumeration is done.
+If the feature is a MIGRATION, enumerate the full source inventory before finalizing the spec. "Equivalent coverage" or "same as legacy" cannot be checked, so a spec that says only that is not complete: do not go on to R3 until the enumeration is done.
 
 **Procedure:**
 
@@ -42,12 +42,10 @@ If the feature is a MIGRATION, you MUST enumerate the full source inventory befo
 
 6. **Never accept "equivalence will be validated manually later" as a complete spec.** If the user says this, push back: "Equivalence can only be validated if it already exists. The point of Foundry is to make equivalence checkable. Help me enumerate the specific source items now, then the teammate ports them 1:1, then we verify 1:1 automatically."
 
-### CRITICAL RULES
-
-### CRITICAL RULES
+### THE RULES
 
 #### 1. USE AskUserQuestion FOR ALL QUESTIONS
-You MUST use the AskUserQuestion tool for every question you ask. Plain text questions will NOT work — the user cannot respond to them. Every question must go through AskUserQuestion with 2-4 concrete options. Write each option as a short label plus a description that states the decision in full, so the description can stand as a requirement when the user picks it: "Build the card's assumption" is a label; "switch on gives the teaser to visitors and lifecycle-off customers, switch off gives Supported" is the decision.
+Ask every question with the AskUserQuestion tool, with 2-4 concrete options. A question asked in plain text has no options to record, and the option the user picks is what a requirement will quote. Write each option as a short label plus a description that states the decision in full, so the description can stand as a requirement when the user picks it: "Build the card's assumption" is a label; "switch on gives the teaser to visitors and lifecycle-off customers, switch off gives Supported" is the decision.
 
 #### 2. GROUND EVERY QUESTION IN CODEBASE REALITY
 If you performed the survey, reference specific findings:
@@ -59,7 +57,7 @@ If you performed the survey, reference specific findings:
 - GOOD: "I see you wrap errors with `fmt.Errorf('...: %w', err)` in `services/` and use sentinel errors in `pkg/errors/`. Should the new feature follow this same pattern?"
 
 #### 3. ASK NON-OBVIOUS QUESTIONS
-DO NOT ask basic questions the codebase already answers. Probe decisions, trade-offs, and intent:
+Do not ask what the codebase already answers. Ask about decisions, trade-offs and intent:
 - "I found 3 similar features using pattern X — should this one follow suit or is there a reason to diverge?"
 - "Your test coverage for auth is integration-heavy but the API layer is mostly unit tests — which approach for the new feature?"
 - "The existing API uses REST but I see a GraphQL schema file — is this feature REST or are you migrating?"
@@ -117,15 +115,21 @@ Follow up when an answer is vague. When a later answer changes an earlier one, s
 
 Keep going while there are decisions in either pile. When both are empty, run `forge ledger` and read every line before you ask to finalize: two lines about the same thing that cannot both hold, or an answer a later one changed with no `**Replaces:**` line, is a conflict rule 4 let through. Ask the user about each one individually (which holds), record the replacement, and fix the ledger. Do not tell the user you found no conflicts unless you made this pass. Then say so and ask once, via AskUserQuestion, whether to finalize, with options to finalize, to go deeper on a topic the user names, or to add something. Do not invent further questions to lengthen the interview, and never finalize without the user's word ("done", "finalize", "finished", or that option).
 
-#### 6. MAINTAIN RUNNING DRAFT
-After every 2-3 questions, update the draft spec file with accumulated information using the Write tool. This ensures nothing is lost if the session is interrupted.
+**The question limit.** When the user passed `--max-questions`, `forge answer` prints `questions` and `max_questions` with each answer, and `limit_reached` when the limit is met. From then on ask no further interview question: tell the user the limit is reached and what is still open, and ask once whether to finalize with those points as stated defaults or to go on past the limit. Questions the cold read and the spec review raise after the spec is written are not counted: the spec cannot pass its gates without them.
+
+#### 6. USE WHAT RESEARCH FOUND
+- **Do not ask what research settled.** If R1.5 verified that a library moved an API, ask the question that follows from it ("the SSE extension is now a separate package: stay on 1.9 for this feature, or migrate?"), not the one it answered.
+- **Bring conflicts to the user.** When research contradicts what the user assumes, say so and ask: "You mentioned X; the current docs show Y. Which way?"
+- A LOW-confidence finding is a question, not an assumption.
+
+There is no running draft to keep. `transcript.md` and `decisions.md` are the record of the interview, both written by `forge answer` as each answer arrives, so an interrupted session loses nothing; the spec is written once, at R3.
 
 #### 7. BE ADAPTIVE
 Base your next question on previous answers. If the user mentions something interesting, probe deeper. Do not follow a rigid script. Build on what you learn.
 
 #### 8. VERBATIM TRANSCRIPT — THIS IS THE SOURCE OF TRUTH
 
-**Every question you ask and every answer the user gives MUST be appended verbatim to `transcript.md` with stable IDs. This is non-negotiable. The transcript IS the spec — the structured spec.md is an index over it.**
+**Every question you ask and every answer the user gives goes into `transcript.md` verbatim, with a stable ID. The transcript is the spec; the structured spec.md is an index over it.**
 
 **Procedure for every Q/A exchange.** `forge answer` is the only way an exchange reaches `transcript.md`; never Write or Edit that file yourself. `forge <command>` here and everywhere below means the Forge command line in SESSION INFORMATION.
 
@@ -166,10 +170,10 @@ AskUserQuestion returns only the label the user picked, so the option's descript
 - **Combined**: `## A-NNN [TAG] (label)` is fine in that order.
 
 **What NOT to do:**
-- **NEVER paraphrase the user's answer** in the transcript. If they said "operator stays generic, agent handles per-node stuff like IDM does," the transcript contains those exact words. Not "user wants operator to remain generic" — their literal sentence.
-- **NEVER summarize.** Not "user confirmed X." The literal utterance.
-- **NEVER omit freeform answers** because they seem obvious or redundant.
-- **NEVER batch transcript writes.** Write after every answer, not every 5 answers. If the session dies mid-interview, the transcript must be accurate up to the last question answered.
+- **Do not paraphrase the user's answer** in the transcript. If they said "operator stays generic, agent handles per-node stuff like IDM does," the transcript contains those exact words. Not "user wants operator to remain generic" — their literal sentence.
+- **Do not summarize.** Not "user confirmed X." The literal utterance.
+- **Do not omit freeform answers** because they seem obvious or redundant.
+- **Do not batch transcript writes.** Record after every answer, not every 5 answers. If the session dies mid-interview, the transcript must be accurate up to the last question answered.
 
 **Why:** Downstream, Foundry CAST teammates will read the spec and implement from it. If the spec paraphrases the user's words, the teammate is implementing from Claude's gloss of what the user said — two layers of drift before a single line of code is written. Verbatim capture + citation in the spec keeps the teammates grounded in the user's literal intent. The architectural-placement failures we've seen (code in the wrong layer because "Informational context" lost the user's exact constraint) trace directly to paraphrased interviews.
 
@@ -193,32 +197,29 @@ When you detect any of these, tag the relevant A-NNN in the transcript with a ma
 
 These tagged answers become the `## Global Invariants` section of the final spec (see R3). They are the highest-priority constraints — they determine not just what code does but where it lives. Missing these at interview time means Foundry teammates will put code in the wrong architectural layer and require a full revert cycle to fix.
 
-If the user's initial prompt already contains placement language, you MUST either confirm it with an explicit question (AskUserQuestion: "You said '{quote}' — is this a hard architectural constraint, or are you open to alternatives?") or carry it into the transcript as a Q-000/A-000 bootstrap entry quoting the prompt verbatim.
+If the user's initial prompt already contains placement language, either confirm it with an explicit question (AskUserQuestion: "You said '{quote}' — is this a hard architectural constraint, or are you open to alternatives?") or carry it into the transcript as a Q-000/A-000 bootstrap entry quoting the prompt verbatim.
 
 #### 10. IMPLICIT-FACT TAGGING — environmental constraints become first-class transcript entries
 
 Environmental facts the user assumes but never states (deployment target, scale,
-runtime version, framework versions, security regime, network model) MUST appear
-as A-NNN or A-AUTO-NNN transcript entries with `[IMPLICIT_FACT:CATEGORY]` tags.
-Without this, INTENT-01 (Foundry Phase 8) is structurally blind to constraints
-the user takes for granted.
+runtime version, framework versions, security regime, network model) appear
+in the transcript as A-NNN or A-AUTO-NNN entries tagged `[IMPLICIT_FACT:CATEGORY]`.
+A builder, and Foundry's intent check, can only honour a constraint that is
+written down.
 
-The R1.75 sub-step (run before R2 free-form interview opens) walks the closed
-vocabulary and emits the gap-list. By the time R2 opens, every implicit fact
-is either:
-  - **A-AUTO-NNN entry** — auto-discovered from reality.md, tagged with
+R1.75 (before R2 opens) records the ones that bear on this request:
+  - **A-AUTO-NNN entry** — read from reality.md, tagged with
     [IMPLICIT_FACT:CATEGORY] and a [from <source>] citation, OR
-  - **A-NNN entry** — user-answered gap-fill question, tagged with
-    [IMPLICIT_FACT:CATEGORY] in the heading.
+  - **A-NNN entry** — asked of the user, or accepted in a block of defaults,
+    tagged with [IMPLICIT_FACT:CATEGORY] in the heading.
 
-If during R2 the user mentions a NEW environmental fact that wasn't in the
-gap-list (e.g., user volunteers "we run this on edge POPs in 14 regions"),
+If during R2 the user mentions an environmental fact R1.75 did not record (e.g., user volunteers "we run this on edge POPs in 14 regions"),
 tag the relevant A-NNN with [IMPLICIT_FACT:NETWORK] or appropriate category
 in the transcript heading immediately after AskUserQuestion returns.
 
 **Format (strict — validator enforces):**
   - `[IMPLICIT_FACT:CATEGORY]` with no whitespace inside brackets
-  - Category MUST be one of: DEPLOYMENT, SCALE, RUNTIME, FRAMEWORK_VERSION,
+  - Category is one of: DEPLOYMENT, SCALE, RUNTIME, FRAMEWORK_VERSION,
     SECURITY, NETWORK, OTHER
   - Use OTHER as escape hatch; name the actual category in the entry body
     (e.g., "data residency: EU-only")
@@ -244,9 +245,9 @@ Apply 1-3 primary domains. Ask domain-specific questions for each.
 
 ### RED FLAG DETECTION
 
-Watch for these red flags in the user's description and probe deeper:
+These words in the user's description usually hide an open decision. Each is a prompt to look for one, in the code first; what you find is then sorted by rule 4 like any other decision (a question, a default, or a fact). None of them obliges a question.
 
-| Red Flag | Risk | Mandatory Follow-up |
+| Red Flag | Risk | What to find out |
 |----------|------|---------------------|
 | "simple" or "just" | Scope underestimation | "What makes this simpler than [similar feature in codebase]?" |
 | No error handling mentioned | Incomplete thinking | "What happens when [operation] fails?" |
@@ -268,31 +269,11 @@ Grounded versions of these core topics:
 - What happens when things go wrong?
 - Who/what depends on this?
 
-**Round 2+ — Domain-Specific (adaptive)**
-Based on detected domains, ask targeted questions. Examples:
-
-**Auth domain:**
-- "I see [current auth pattern]. Should new feature extend it or diverge?"
-- "Token lifetime? Refresh strategy? What happens on expiry?"
-- "Role hierarchy — flat list or nested permissions?"
-
-**API domain:**
-- "I see your handlers follow [pattern from surface.md]. Same pattern?"
-- "Pagination strategy? Cursor-based like [existing endpoint] or offset?"
-- "Rate limiting? Your current setup uses [X] — same for new endpoints?"
-
-**Data domain:**
-- "I found [existing models]. New feature adds [what] to the data model?"
-- "Migration strategy — additive only or breaking changes?"
-- "Caching layer? I see [cache pattern] in [file] — reuse it?"
-
-**Frontend domain:**
-- "Component library — I see [existing components]. Extend or new?"
-- "State management — you use [X pattern]. Same for new feature?"
-- "Responsive requirements? I see [current breakpoint strategy]."
+**Round 2+ — Domain-Specific**
+For each domain detected above, cover its "Question Focus" topics. Where the survey shows how the codebase already does it (the auth pattern, the pagination style, the state-management library, the cache), following that is a default, not a question; ask only where this feature has a reason to diverge or the codebase has two ways.
 
 **Round 3+ — Cross-Cutting Concerns**
-Pick the most relevant:
+Cover the ones that apply to this feature, again as rule 4 sorts them:
 - Blast radius: "What could break if this feature fails?"
 - Rollback: "How do we undo this if it goes wrong?"
 - Monitoring: "What metrics/alerts should we add?"
@@ -302,11 +283,11 @@ Pick the most relevant:
 ### INTERVIEW WORKFLOW
 
 1. Read the reality document (if survey was performed)
-2. Read any provided context
+2. Read any provided context, and the research findings in reality.md (rule 6)
 3. Detect domains and red flags from the feature name + context
 4. Sort the open decisions into the two piles of rule 4
 5. Ask the first individual question using AskUserQuestion, written and looked up as rule 4 (b) and (c) say
-6. After user responds, record the exchange with `forge answer` (rule 8), read what it prints, and update the draft if there is enough for a section
+6. After the user responds, record the exchange with `forge answer` (rule 8) and read what it prints
 7. Ask the next individual question, or present a block of defaults when a topic's questions are done
 8. When both piles are empty, ask whether to finalize; repeat from 4 if the user adds something
 9. When the user says "done" or "finalize", proceed to PHASE R3
