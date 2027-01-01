@@ -1,0 +1,1 @@
+The survey, the request trace and the research are off, because `--no-survey` was passed. Do the first look in the command's "Run plan" section for the spec type and the pre-divided-work check. Then read `{{PHASE_DIR}}/research.md` and go on to the implicit facts phase and the interview.

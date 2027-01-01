@@ -10,21 +10,28 @@ and exits 1 with the reason on stderr when the arguments are refused.
 
 The words of every instruction live in ../prompts/, one file per phase. This
 module only decides which of them a run gets and fills in the session's own
-values (`{{NAME}}`). The opening instructions carry R0 and R1, which run at
-once; the later phases are written to phases/*.md in the session directory and
-read when the run reaches them. The finalization sequence is one of them, so it
-is on disk for a resumed or summarized session.
+values (`{{NAME}}`). The opening instructions carry the survey and the synthesis,
+which run at once; the later phases are written to phases/*.md in the session
+directory and read when the run reaches them. The finalization sequence is one
+of them, so it is on disk for a resumed or summarized session.
+
+The --context file and the --prompt text are saved whole in the session
+directory as context.md and request.md, where every agent can read them.
 """
 
 from __future__ import annotations
 
+import json
 import re
+import secrets
+import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROMPTS = HERE.parent / "prompts"
+SLOT_RE = re.compile(r"\{\{([A-Z_]+)\}\}")
 VALUE_FLAGS = {"--context": "context_file", "--output-dir": "output_dir", "--max-questions": "max_questions",
                "--prompt": "user_prompt", "--focus": "focus_dirs"}
 # Run-plan flags: the planning session reads them from the command line itself
@@ -44,7 +51,47 @@ def text(name: str) -> str:
 
 def fill(name: str, values: dict) -> str:
     """A prompt file with each {{NAME}} replaced, in one pass: a value is never searched for more names."""
-    return re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: str(values[m.group(1)]), text(name))
+    return SLOT_RE.sub(lambda m: str(values[m.group(1)]), text(name))
+
+
+def fill_given(name: str, values: dict) -> str:
+    """fill() for a file of optional paragraphs: one that names a value this session does not have is left out."""
+    kept = [p for p in text(name).strip("\n").split("\n\n") if all(values[n] for n in SLOT_RE.findall(p))]
+    return SLOT_RE.sub(lambda m: str(values[m.group(1)]), "\n\n".join(kept))
+
+
+def version() -> str:
+    """The forge version in plugin.json, or "unknown": a manifest nobody can read does not stop a session."""
+    try:
+        v = json.loads((HERE.parent / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        v = None
+    return v if v and isinstance(v, str) else "unknown"
+
+
+def tag_id(*contents: str) -> str:
+    """The id in this session's tags, drawn again while it occurs in what they enclose, so no text can close its own tag."""
+    while True:
+        drawn = secrets.token_hex(4)
+        if not any(drawn in c for c in contents):
+            return drawn
+
+
+def quoted(value: str) -> str:
+    """A value as it stands between the double quotes of a state.md frontmatter line.
+
+    A double quote becomes \\", which forge.py's _front turns back. A backslash
+    stays as it is: _front undoes nothing else, and a doubled one would come back
+    doubled. A line break becomes a space, because each key is read from one
+    line; request.md keeps the --prompt text with its line breaks."""
+    return re.sub(r"\s*[\r\n]+\s*", " ", value).replace('"', '\\"')
+
+
+def read_context(path: Path) -> bytes | None:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return None
 
 
 def parse(argv: list[str]) -> dict:
@@ -90,10 +137,6 @@ def slug(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9-]", "", base)[:60]
 
 
-def head(s: str, n: int) -> str:
-    return "\n".join(s.split("\n")[:n]).rstrip("\n")
-
-
 def create(root: Path, argv: list[str]) -> dict:
     """Make the session directory and return {"prompt", "dir", paths...}; raise Refused when the arguments are wrong."""
     a = parse(argv)
@@ -102,16 +145,19 @@ def create(root: Path, argv: list[str]) -> dict:
     name, out, no_survey = a["feature_name"], a["output_dir"], a["no_survey"]
     sl = slug(name)
     sdir = f"{out}/{sl}"
-    ctx_path = root / a["context_file"] if a["context_file"] else None
-    context = ctx_path.read_text(encoding="utf-8", errors="replace").rstrip("\n") if ctx_path and ctx_path.is_file() else ""
+    raw = read_context(root / a["context_file"]) if a["context_file"] else None
+    context = raw.decode("utf-8", errors="replace").rstrip("\n") if raw is not None else ""
     lang = next((l for f, l in LANGUAGES if (root / f).is_file()), "")
     v = {
         "FEATURE_NAME": name, "FEATURE_SLUG": sl, "OUTPUT_DIR": out, "CONTEXT_FILE": a["context_file"], "CONTEXT_CONTENT": context,
-        "SPEC_PATH": f"{sdir}/spec.md", "JSON_PATH": f"{sdir}/spec.json", "PROGRESS_PATH": f"{sdir}/progress.txt",
+        "SPEC_PATH": f"{sdir}/spec.md", "JSON_PATH": f"{sdir}/spec.json",
         "STATE_PATH": f"{sdir}/state.md", "TRANSCRIPT_PATH": f"{sdir}/transcript.md",
         "SURVEY_DIR": f"{sdir}/survey", "REALITY_PATH": f"{sdir}/reality.md", "PHASE_DIR": f"{sdir}/phases",
         "TIMESTAMP": datetime.now().strftime("%Y-%m-%d"), "STARTED_AT": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "FORGE_CMD": str(HERE / "forge"), "MAX_QUESTIONS": a["max_questions"], "USER_PROMPT": a["user_prompt"], "FOCUS_DIRS": a["focus_dirs"],
+        "SESSION_DIR": sdir, "TAG_ID": tag_id(context, a["user_prompt"]),
+        "CONTEXT_PATH": f"{sdir}/context.md" if raw is not None else "", "REQUEST_PATH": f"{sdir}/request.md" if a["user_prompt"] else "",
+        "FORGE_LINE": f"{shlex.quote(str(HERE / 'forge'))} --root {shlex.quote(str(root))} <command> --dir {shlex.quote(sdir)}",
+        "MAX_QUESTIONS": a["max_questions"], "USER_PROMPT": a["user_prompt"], "FOCUS_DIRS": a["focus_dirs"],
         "NO_SURVEY": "true" if no_survey else "false", "FIRST_PRINCIPLES": "true" if a["first_principles"] else "false",
         "PROJECT_LANG_SHOWN": lang or "unknown (the first look will tell)", "PLUGIN_ROOT": str(HERE.parent),
         "FOCUS_SHOWN": a["focus_dirs"] or "none given; the run plan picks the target directories",
@@ -120,29 +166,10 @@ def create(root: Path, argv: list[str]) -> dict:
     }
 
     # What every survey agent is told about the user's context file and --focus. It appears once, in the shared opening.
-    scope = ""
-    if context:
-        scope = ("\nThe user supplied this description of the work. Survey the code it concerns and skip\n"
-                 "unrelated packages:\n\n--- CONTEXT SUMMARY ---\n" + head(context, 200) + "\n--- END CONTEXT SUMMARY ---\n")
-    if a["focus_dirs"]:
-        scope += (f"\nFocus directories: {a['focus_dirs']}. Spend most of your time in these; look outside them only for\n"
-                  "what they depend on and the patterns they follow.\n")
-    v["SCOPE_GUIDANCE"] = scope
-    v["SYNTH_CONTEXT"] = ("\n### Feature Context\n\nThe user provided a context file describing what they want to build. Use this to PRIORITIZE\n"
-                          "your synthesis — highlight the parts of the codebase most relevant to this feature and\n"
-                          "deprioritize areas that don't apply.\n\n--- FEATURE CONTEXT ---\n" + head(context, 300) +
-                          "\n--- END FEATURE CONTEXT ---\n") if context else ""
-    v["USER_INTENT_LINE"] = f"- **User Intent:** {a['user_prompt']}" if a["user_prompt"] else ""
+    v["SCOPE_GUIDANCE"] = fill_given("survey-scope.md", v)
+    v["SYNTH_CONTEXT"] = fill_given("synthesize-context.md", v)
     v["USER_INTENT_BLOCK"] = fill("user-intent.md", v).rstrip("\n") if a["user_prompt"] else ""
-    if no_survey:
-        v["BEGIN_NOW"] = ("The survey, the request trace and research are off (--no-survey). Do the first look in the command's RUN PLAN "
-                          "section for the spec type and the pre-divided-work check. Then read "
-                          f"`{v['PHASE_DIR']}/research.md` and go on to R1.75 and the interview.")
-    else:
-        v["BEGIN_NOW"] = ("Start with the run plan: the first look in the command's RUN PLAN section. It decides whether the survey runs, "
-                          "over which directories and with how many agents. Spawn no agent before the run plan is written."
-                          + (f"\n\nThe user gave these focus directories; they are the target unless the first look shows otherwise: {a['focus_dirs']}"
-                             if a["focus_dirs"] else ""))
+    v["BEGIN_NOW"] = fill_given("begin-no-survey.md" if no_survey else "begin.md", v)
 
     # The later phases, read from files when the run reaches each.
     research = (text("research-skipped.md") + text("implicit-facts-no-survey.md")) if no_survey else \
@@ -150,21 +177,30 @@ def create(root: Path, argv: list[str]) -> dict:
     interview = text("interview.md")
     if a["first_principles"]:
         interview += text("first-principles.md")
-    if context:
+    if raw is not None:
         interview += fill("context.md", v)
         if re.search(r"^## .* Research Context", context, re.MULTILINE):  # research another planning tool already did
             interview += text("prior-research.md")
     spec = fill("finalization.md", v) + text("spec.md") + fill("spec-review.md", v) + text("validate.md")
 
-    # The opening instructions: R0 and R1, the table of phase files, this session's values.
+    # The opening instructions: the survey and the synthesis, the table of phase files, this session's values.
     opening = text("survey-skipped.md") if no_survey else fill("survey.md", v) + fill("synthesize.md", v)
     v["INTERVIEW_PROMPT"] = (opening + fill("phase-files.md", v) + fill("session.md", v)).rstrip("\n")
 
     base = root / sdir
     (base / "survey").mkdir(parents=True, exist_ok=True)
     (base / "phases").mkdir(exist_ok=True)
-    for rel, body in (("phases/research.md", research), ("phases/interview.md", interview), ("phases/spec.md", spec),
-                      ("state.md", fill("state.md", v)),
+    # A second init of the same name starts the session over, so a copy this one was not given is removed with the rest:
+    # a survey agent reads whichever of the two files is there, and an old one would hand it another run's request.
+    for rel, content in (("context.md", raw), ("request.md", a["user_prompt"].encode("utf-8") or None)):
+        if content is None:
+            (base / rel).unlink(missing_ok=True)
+        else:
+            (base / rel).write_bytes(content)
+    stamp = f"<!-- forge {version()} -->\n"  # /forge:resume and /forge:amend tell an older session by the missing line
+    state = {k: x if k == "INTERVIEW_PROMPT" else quoted(x) for k, x in v.items()}
+    for rel, body in (("phases/research.md", stamp + research), ("phases/interview.md", stamp + interview), ("phases/spec.md", stamp + spec),
+                      ("state.md", fill("state.md", state)),
                       ("transcript.md", fill("transcript.md", v)), ("decisions.md", fill("decisions.md", v))):
         (base / rel).write_text(body, encoding="utf-8")
 
@@ -183,7 +219,7 @@ def create(root: Path, argv: list[str]) -> dict:
     if a["first_principles"]:
         banner.append("Mode: First Principles (challenges assumptions first)")
     if a["user_prompt"]:
-        banner.append(f"Intent: {a['user_prompt']}")
+        banner.append("Intent: given with --prompt")
     banner += ["", 'Forge researches first, then interviews. Say "done" when finished.', ""]
     return {"prompt": "\n".join(banner) + "\n" + v["INTERVIEW_PROMPT"] + "\n", "dir": sdir, "transcript": v["TRANSCRIPT_PATH"],
             "ledger": f"{sdir}/decisions.md", "spec": v["SPEC_PATH"]}
