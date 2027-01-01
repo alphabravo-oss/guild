@@ -17,7 +17,8 @@ OPTIONS:
   --first-principles    Challenge assumptions before detailed spec gathering
   --focus <dirs>        Comma-separated directories to focus survey on (e.g., src/auth,src/api)
   --standard            Fix the survey and the request trace on
-  --brownfield          Turn the flow delta on (V3): flow graph and hop-by-hop interview, for a single-flow feature built with Foundry
+  --brownfield          Deprecated and no longer maintained; it still works. Turns the flow delta on:
+                        flow graph and hop-by-hop interview, for a single-flow feature built with Foundry
   --greenfield          Fix the request trace off; the survey reads only for conventions
   --cosmetic            Fix the request trace and research off, with a short interview
   -h, --help            Show this help
@@ -26,18 +27,19 @@ OPTIONS:
   than being folded into FEATURE_NAME.
 
 DESCRIPTION:
-  Forge runs parallel codebase research, then conducts a grounded interview,
-  then writes a foundry-ready spec. It studies your codebase FIRST, then asks
-  smart questions grounded in what it found.
+  Forge reads the code your request touches, then conducts an interview
+  grounded in what it found, then writes a spec a builder can work from.
 
-  Phase R0:   SURVEY      - Agents read the directories the request touches
-  Phase R1:   SYNTHESIZE  - Merge findings into codebase reality document
-  Phase R1.5: RESEARCH    - Online research, when the request leans on a dependency
-  Phase R2:   INTERVIEW   - The decisions only you can make; the rest as defaults
-  Phase R3:   SPEC        - Write the spec (US/FR/NFR/AC/OT IDs), cited to your answers
-  Phase R3.4: COLD READ   - Size the spec; a fresh reader lists what a builder must guess
-  Phase R3.5: REVIEW      - Check the spec against the transcript
-  Phase R4:   VALIDATE    - The gate in code; seals the spec
+  Run plan        - A first look decides which of the steps below this run needs
+  Survey          - Agents read the directories the request touches
+  Synthesis       - Merge findings into codebase reality document
+  Research        - Online research, when the request leans on a dependency
+  Implicit facts  - Where it runs, at what scale, on which versions
+  Interview       - The decisions only you can make; the rest as defaults
+  Spec            - Write the spec (US/FR/NFR/AC/OT IDs), cited to your answers
+  Cold read       - Size the spec; a fresh reader lists what a builder must guess
+  Spec review     - Check the spec against the transcript
+  Validation      - The gate in code; seals the spec and writes spec.json
 
   The interview continues until you say "done" or "finalize".
 
@@ -57,6 +59,8 @@ OUTPUT:
   Decision ledger: {output-dir}/{feature-slug}/decisions.md
   Run report:      {output-dir}/{feature-slug}/report.md
   Survey data:     {output-dir}/{feature-slug}/survey/
+  Your --prompt:   {output-dir}/{feature-slug}/request.md
+  Your --context:  {output-dir}/{feature-slug}/context.md
 
   /forge:help explains the whole flow.
 
