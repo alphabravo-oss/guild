@@ -206,7 +206,7 @@ wheels = [
 
 [[package]]
 name = "foundry-mcp"
-version = "1.10.3"
+version = "1.10.4"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },

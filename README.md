@@ -132,7 +132,7 @@
 </table>
 
 
-<sub><img src="https://img.shields.io/badge/forge-4.18.0-1E88E5?style=flat-square" alt="forge 4.18.0"/> <img src="https://img.shields.io/badge/trowel-0.4.1-F57C00?style=flat-square" alt="trowel 0.4.1"/> <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
+<sub><img src="https://img.shields.io/badge/forge-4.18.0-1E88E5?style=flat-square" alt="forge 4.18.0"/> <img src="https://img.shields.io/badge/trowel-0.4.1-F57C00?style=flat-square" alt="trowel 0.4.1"/> <img src="https://img.shields.io/badge/foundry-4.11.4-F57C00?style=flat-square" alt="foundry 4.11.4"/> <img src="https://img.shields.io/badge/foundry--mcp-1.10.4-F57C00?style=flat-square" alt="foundry-mcp 1.10.4"/> <img src="https://img.shields.io/badge/crucible-0.1.0-F57C00?style=flat-square" alt="crucible 0.1.0"/> <img src="https://img.shields.io/badge/crew-0.2.0-6D4C41?style=flat-square" alt="crew 0.2.0"/> <img src="https://img.shields.io/badge/adhoc-0.3.0-43A047?style=flat-square" alt="adhoc 0.3.0"/> <img src="https://img.shields.io/badge/tldr-0.1.0-43A047?style=flat-square" alt="tldr 0.1.0"/> <img src="https://img.shields.io/badge/holmes-0.1.0-00897B?style=flat-square" alt="holmes 0.1.0"/> <img src="https://img.shields.io/badge/ux--review-0.1.0-00897B?style=flat-square" alt="ux-review 0.1.0"/> <img src="https://img.shields.io/badge/damu-0.2.0-00897B?style=flat-square" alt="damu 0.2.0"/> <img src="https://img.shields.io/badge/tidy-0.1.0-6D4C41?style=flat-square" alt="tidy 0.1.0"/> <img src="https://img.shields.io/badge/e2e-0.1.0-6D4C41?style=flat-square" alt="e2e 0.1.0"/> <img src="https://img.shields.io/badge/weave-0.1.0-6D4C41?style=flat-square" alt="weave 0.1.0"/> <img src="https://img.shields.io/badge/webster-0.11.0-6D4C41?style=flat-square" alt="webster 0.11.0"/></sub>
 
 
 </div>
@@ -487,6 +487,15 @@ flowchart LR
 | **Fewer interview questions** — only decisions the code cannot settle are asked one by one; the rest come as blocks of defaults | interview |
 | **Cold read and size check** before the spec is reviewed | cold read |
 | **A build order only when someone asked for one** | spec |
+
+### foundry 4.11.4 — a forge manual step is not counted as a requirement
+
+A one-entry patch. A forge spec can list manual steps (`MS-NNN` under `## Manual Steps`): what a person does before the build starts or after it lands. Foundry's ID vocabulary did not classify the `MS` prefix.
+
+| Adds | Where |
+|---|---|
+| **`MS` is a non-requirement prefix** — a manual step is done by a person, so it is not a requirement the build owes | `schemas/vocab.py` · `NON_REQUIREMENT_ID_PREFIXES` |
+| **The committed fixture spec carries a manual step**, so the prefix sweep meets `MS` in a clean checkout and fails without the entry | `tests/fixtures/specs/spec_every_id_family.md` |
 
 ### foundry 4.11.3 — Ansible templates can be cited, and a GRIND's touched files no longer lock every door
 

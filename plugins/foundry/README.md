@@ -4,8 +4,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/foundry-4.11.3-F57C00?style=flat-square" alt="foundry 4.11.3"/>
-  <img src="https://img.shields.io/badge/foundry--mcp-1.10.3-F57C00?style=flat-square" alt="foundry-mcp 1.10.3"/>
+  <img src="https://img.shields.io/badge/foundry-4.11.4-F57C00?style=flat-square" alt="foundry 4.11.4"/>
+  <img src="https://img.shields.io/badge/foundry--mcp-1.10.4-F57C00?style=flat-square" alt="foundry-mcp 1.10.4"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -303,6 +303,15 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 ---
 
 ## What's new
+
+### foundry 4.11.4 — a forge manual step is not counted as a requirement
+
+A one-entry patch. A forge spec can list manual steps (`MS-NNN` under `## Manual Steps`): what a person does before the build starts or after it lands. Foundry's ID vocabulary did not classify the `MS` prefix.
+
+| Adds | Where |
+|---|---|
+| **`MS` is a non-requirement prefix** — a manual step is done by a person, so it is not a requirement the build owes | `schemas/vocab.py` · `NON_REQUIREMENT_ID_PREFIXES` |
+| **The committed fixture spec carries a manual step**, so the prefix sweep meets `MS` in a clean checkout and fails without the entry | `tests/fixtures/specs/spec_every_id_family.md` |
 
 ### foundry 4.11.3 — Ansible templates can be cited, and a GRIND's touched files no longer lock every door
 
