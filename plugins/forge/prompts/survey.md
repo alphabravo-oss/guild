@@ -26,7 +26,7 @@ Scope: <the target directories from the run plan>. Read the code this work will 
 
 Read function bodies as well as names and signatures, because a signature does not show whether the code behind it works. Report what the code does, with file paths and line numbers, so that the interview and the specification can cite it.
 
-Write only to the output paths given below and leave every other file in the project as it is, because the survey reports on the code as it stands and other agents may be reading it at the same time. Write structured markdown with a header for each topic.
+Write only to the output paths given below and leave every other file in the project as it is, because the survey reports on the code as it stands and other agents may be reading it at the same time. Write structured markdown with a header for each topic, because the next phase compares the survey files section by section and finds some sections by their header.
 
 When you are done, reply with one line naming each file you wrote. Put your findings in the file, because the next phase reads the file and not the reply.
 ```
@@ -69,7 +69,7 @@ Foundation health. For each data path you trace:
 List broken data flows under "## Foundation Issues" at the end, with file:line, so that the specification does not build on them unawares.
 
 Write your findings to: {{SURVEY_DIR}}/data.md
-Give the type names.
+Give the type names, because the interview asks the user about existing types by name.
 ```
 
 ### Area 3: surface
@@ -92,7 +92,7 @@ Foundation health. For each endpoint, page or component you survey:
 List anything that presents a working surface over hollow logic under "## Foundation Issues" at the end, with file:line, so that the specification does not build on it unawares.
 
 Write your findings to: {{SURVEY_DIR}}/surface.md
-Give the function names.
+Give the function names, because the document made from this file refers to existing code by file and function.
 ```
 
 ### Area 4: infrastructure
@@ -107,7 +107,7 @@ Area: infrastructure, testing and tooling. Map:
 - Deployment patterns (Docker, K8s, serverless, etc.)
 
 Write your findings to: {{SURVEY_DIR}}/infra.md
-Give the tool names.
+Give the tool names, because "a linter" or "a test framework" does not tell the interview and the specification what this project already uses.
 ```
 
 ### After the survey
