@@ -237,8 +237,10 @@ The member is what the report and `measure-run.py` group on; the lead's own free
 ## Tests
 
 ```bash
-cd plugins/foundry/mcp-server && uv run --with pytest pytest
+cd plugins/foundry/mcp-server && uv run --with pytest --with pytest-xdist pytest -q -n auto
 ```
+
+`-n auto` runs the suite on every core: about 50 seconds on a 32-core machine against about 2 minutes 45 seconds one test at a time. Leave out `--with pytest-xdist` and `-n auto` to run it serially, which is the way to run a single test file.
 
 `uv run` is required, not `uvx pytest` — the suite imports `foundry_mcp.server`, which imports `mcp`, so it needs the project's declared dependencies on the path. `uvx` builds an isolated pytest environment without them and two tests fail on `ModuleNotFoundError`.
 
