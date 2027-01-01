@@ -11,10 +11,11 @@ import importlib.util
 import json
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+
+from .test_forge_cli import forge
 
 # Resolve script path. ``validate_spec_review.py`` lives at
 # plugins/forge/scripts/validate_spec_review.py and is invoked via
@@ -281,9 +282,7 @@ def _forge_review(tmp_path: Path, fixtures_dir: Path, review: dict) -> dict:
     (tmp_path / "transcript.md").write_text((fixtures_dir / "transcript_probe_sloppy.md").read_text(encoding="utf-8"), encoding="utf-8")
     (tmp_path / "spec.md").write_text("# Spec\n", encoding="utf-8")
     (tmp_path / "spec-review.json").write_text(json.dumps(review), encoding="utf-8")
-    p = subprocess.run([sys.executable, str(PLUGIN / "scripts" / "forge.py"), "--root", str(tmp_path), "review", "--dir", str(tmp_path)],
-                       capture_output=True, text=True, timeout=60)
-    return json.loads(p.stdout)
+    return forge(tmp_path, "review", "--dir", str(tmp_path))
 
 
 def test_a_review_without_the_old_key_passes_forge_review(fixtures_dir, tmp_path):
@@ -331,5 +330,6 @@ def test_setup_forge_emits_r35_phase(run_setup_forge):
 def test_plan_md_has_r35_entry():
     """The command's list of phases names the spec review, without the stream code."""
     text = (PLUGIN / "commands" / "plan.md").read_text(encoding="utf-8")
-    assert "spec review" in text, "plan.md names the phase"
+    entry = re.search(r"^[-*] \*\*[^*]*\bspec review\b[^*]*\*\*", text, re.MULTILINE | re.IGNORECASE)
+    assert entry, "the list of phases has an entry for the spec review"
     assert "PROBE-01" not in text, "the stream code means nothing to the reader of plan.md"

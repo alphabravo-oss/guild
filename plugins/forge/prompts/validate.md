@@ -27,7 +27,7 @@ It checks, in code: the transcript's depth; the required sections and typed tabl
 
 How to fix a failure, by kind:
 
-- **The quote is wrong** (`NOT_VERBATIM`, `LOCKED_QUOTE_IS_LABEL`): copy the right words from the transcript, or re-classify the item as Flexible when the user gave the what and not the how.
+- **The quote is wrong** (`NOT_VERBATIM`, `LOCKED_QUOTE_IS_LABEL`): quote it again as the rule "Quote the user's own words in every Locked item" of the spec phase says.
 - **The source does not exist** (`DANGLING_CITATION`, `SURVEY_ONLY_REQUIREMENT`, an uncited bullet): the spec says something nobody said. Find the answer that backs it, or delete it. If it needs a decision the user never made, return to the interview phase and ask.
 - **An answer is unused** (`UNCITED_ANSWERS`): cite it where it applies, since it may have been dropped by mistake. Informational is a fine home for context.
 - **A typed table is missing or malformed**: follow the message. The rules of the spec phase say what an empty table holds.
