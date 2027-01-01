@@ -154,7 +154,9 @@ def build(spec: Path, root: Path, size_json: Path | None) -> str:
     text = spec.read_text(encoding="utf-8", errors="replace")
     m = _APPENDIX.search(text)
     body = text[: m.start()] if m else text
-    meta = load_json(spec.with_suffix(".json")) or {}
+    meta = load_json(spec.with_suffix(".json"))
+    if not isinstance(meta, dict):  # no file, not JSON, or JSON of another type
+        meta = {}
     feature = str(meta.get("feature") or spec.parent.name)
     spec_type = str(meta.get("spec_type") or "")
     spec_rel = rel(spec, root)

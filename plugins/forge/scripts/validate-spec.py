@@ -146,7 +146,8 @@ TYPED_SECTION_HEADINGS = ("Global Invariants", "State Transitions", "Contracts")
 # Strict allowlist (closed-vocabulary discipline parallel to Phase 1's
 # VALID_IMPLICIT_FACT_CATEGORIES and Phase 2's TYPED_SECTION_HEADINGS).
 # Bumping a version requires (a) editing this allowlist, (b) editing
-# the SPEC TEMPLATE literal in prompts/spec.md, (c) re-running the
+# the spec_format_version line of both the bare format and the worked
+# example in prompts/spec.md, (c) re-running the
 # cross-script alignment test in test_versioned_alignment.py.
 KNOWN_SPEC_FORMAT_VERSIONS: tuple[str, ...] = ("v2.0", "v2.1")
 IMPLICIT_DEFAULT_SPEC_FORMAT_VERSION = "v2.0"
@@ -860,6 +861,11 @@ def _iter_bullets(text: str) -> Iterable[str]:
         yield "\n".join(current)
 
 
+def _is_picked_label(normalized_quote: str, ans: Answer) -> bool:
+    """True when the quote is only the label of an option the answer picked."""
+    return normalized_quote.strip(" .") in {l.strip(" .") for l in ans.picked_labels}
+
+
 def _check_single_locked(
     bullet: tuple[str, str, str],
     transcript_answers: dict[str, Answer],
@@ -907,7 +913,7 @@ def _check_single_locked(
             ans = transcript_answers[cid]
             if nq in ans.quotable:
                 matched_any = True
-                if nq.strip(" .") not in {l.strip(" .") for l in ans.picked_labels}:
+                if not _is_picked_label(nq, ans):
                     label_only = False
     if matched_any and label_only:
         report.fail(
@@ -1108,6 +1114,16 @@ def check_no_question_citations(body: str, report: Report) -> None:
         )
 
 
+def _gi_row_id(cells: list[str]) -> str | None:
+    """The GI id of a Global Invariants table row, or None.
+
+    The ID cell may be padded or bold (`GI-001`, `**GI-001**`) but holds
+    nothing else.
+    """
+    row_id = cells[0].strip("* ")
+    return row_id if re.fullmatch(r"GI-\d+", row_id) else None
+
+
 def check_arch_invariants_populated(
     body: str, transcript_answers: dict[str, Answer], report: Report
 ) -> None:
@@ -1125,14 +1141,13 @@ def check_arch_invariants_populated(
     gi_entries = re.findall(
         r"^\s*[-*]\s+\*\*GI-\d+\*\*", gi_section, re.MULTILINE
     )
-    # A table row states an invariant as well as a bullet does. The ID cell
-    # may be padded or bold (`GI-001`, `**GI-001**`) but holds nothing else.
-    # A row whose content is the "None — ..." sentinel is not an entry, even
-    # when its ID cell carries a GI id.
+    # A table row states an invariant as well as a bullet does. A row whose
+    # content is the "None — ..." sentinel is not an entry, even when its ID
+    # cell carries a GI id. check_typed_sections checks what the row says.
     gi_rows = [
         cells
         for cells in _iter_table_rows(gi_section)
-        if re.fullmatch(r"GI-\d+", cells[0].strip("* "))
+        if _gi_row_id(cells)
         and not any(TYPED_SENTINEL_RE.match(cell) for cell in cells[1:-1])
     ]
     if not gi_entries and not gi_rows:
@@ -1203,8 +1218,9 @@ def check_spec_format_version(body: str, report: Report) -> tuple[int, int]:
             f"known allowlist {sorted(KNOWN_SPEC_FORMAT_VERSIONS)}. "
             f"The allowlist is strict; bumping "
             f"a version requires editing KNOWN_SPEC_FORMAT_VERSIONS "
-            f"in validate-spec.py AND the SPEC TEMPLATE literal in "
-            f"prompts/spec.md together (cross-script alignment is "
+            f"in validate-spec.py AND both spec_format_version lines in "
+            f"prompts/spec.md, the one in the bare format and the one in "
+            f"the worked example, together (cross-script alignment is "
             f"covered by test_versioned_alignment.py)."
         )
         # Return implicit default so downstream checks still run with
@@ -1409,8 +1425,8 @@ def check_typed_sections(
                 f"TYPED_SECTION_MALFORMED: '## {heading_lower.title()}' "
                 f"table has {len(first_row)} columns; expected "
                 f"{len(expected_cols)} ({' | '.join(expected_cols)}). "
-                f"Re-emit the table with the documented column shape per "
-                f"SPEC TEMPLATE block in prompts/spec.md."
+                f"Re-emit the table with the columns it has under "
+                f"'### Bare format' in prompts/spec.md."
             )
 
     # ---- Rule 2 + Rule 3 iterate per row of each present section ----
@@ -1440,6 +1456,12 @@ def check_typed_sections(
         # only `statement` is required to be verbatim from the cited body.
         check_verbatim = (
             len(expected_cols) >= 2 and expected_cols[1] == "statement"
+        )
+        # Invariants that a bullet states too. check_locked_fidelity holds the
+        # bullet to a quote that says what was decided; a row without such a
+        # bullet is the only statement, so it is held to the same below.
+        gi_in_bullets = set(
+            re.findall(r"^\s*[-*]\s+\*\*(GI-\d+)\*\*", section_body, re.MULTILINE)
         )
 
         for row_idx, cells in enumerate(rows):
@@ -1528,6 +1550,30 @@ def check_typed_sections(
                                 f"verbatim from the Locked transcript "
                                 f"answer; paraphrase is rejected (the 70%% "
                                 f"Jaccard rule is the prose-side backstop)."
+                            )
+                    gi_id = _gi_row_id(cells)
+                    if gi_id and gi_id not in gi_in_bullets:
+                        if not re.search(r"\w", statement_cell):
+                            report.fail(
+                                f"LOCKED_NO_QUOTE: {gi_id} in '## "
+                                f"{heading_lower.title()}' has an empty "
+                                f"statement cell. Copy the user's words for "
+                                f"this rule from {cited_aid} into it, or "
+                                f"delete the row."
+                            )
+                        elif _is_picked_label(
+                            normalize_for_compare(statement_cell),
+                            transcript_answers[cited_aid],
+                        ):
+                            report.fail(
+                                f"LOCKED_QUOTE_IS_LABEL: {gi_id} in '## "
+                                f"{heading_lower.title()}' states only the "
+                                f"label of the option the user picked "
+                                f"('{statement_cell[:80]}'). A label does not "
+                                f"say what was decided. Put the option's "
+                                f"description from the transcript's Q-NNN "
+                                f"block in the statement cell; it is accepted "
+                                f"as verbatim for the answer that picked it."
                             )
 
             # ---- Rule 3: Content-difference (sentinel rows exempt) ----
