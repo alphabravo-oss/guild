@@ -124,10 +124,11 @@ def err(msg: str) -> dict:
 def model_option(raw: str | None) -> tuple[str, str]:
     """(the model to pass at a steerable spawn, how the option arrived).
 
-    The option reaches a command file as text. Empty is an unset option; a
-    `${...}` placeholder still in place means nothing substituted it (the
-    option is not declared in this build). Both give "", which is "pass no
-    model parameter". Anything outside MODELS raises ValueError."""
+    The option reaches a command file as text. A `${...}` placeholder still
+    in place is what an unset option looks like: Claude Code leaves it as it
+    is when the option has no value. Empty is read as unset too. Both give "",
+    which is "pass no model parameter". Anything outside MODELS raises
+    ValueError."""
     v = (raw or "").strip()
     if not v:
         return "", "unset"
