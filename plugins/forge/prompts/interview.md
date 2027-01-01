@@ -192,11 +192,7 @@ If the user's initial prompt already contains placement language, do one of two 
 
 #### 10. Implicit-fact tagging
 
-Environmental facts the user assumes but never states (deployment target, scale, runtime version, framework versions, security regime, network model) go into the transcript as A-NNN or A-AUTO-NNN entries tagged `IMPLICIT_FACT:CATEGORY`. A builder can only honour a constraint that is written down.
-
-The implicit facts phase, before this one, records the ones that bear on this request: those read from `reality.md` as A-AUTO-NNN entries, and those asked of the user or accepted in a block of defaults as A-NNN entries.
-
-If the user mentions an environmental fact during the interview that is not recorded yet ("we run this on edge POPs in 14 regions"), put its tag in `tags` when you record that answer: here `"tags": ["IMPLICIT_FACT:NETWORK"]`. The category is one of DEPLOYMENT, SCALE, RUNTIME, FRAMEWORK_VERSION, SECURITY, NETWORK and OTHER, because the validator refuses any other. Use OTHER for what none of them covers, and say in the entry what the actual category is ("data residency: EU-only").
+The implicit facts phase, before this one, records the environmental facts that bear on this request. The user may still mention one during the interview that is not recorded yet ("we run this on edge POPs in 14 regions"). Put its tag in `tags` when you record that answer, so that it reaches the builder as the others do: here `"tags": ["IMPLICIT_FACT:NETWORK"]`. Take the category from "The categories" in the implicit facts phase (`research.md`, beside this file).
 
 ### Domain detection
 
@@ -218,7 +214,7 @@ Apply 1-3 primary domains, and cover the focus topics of each.
 
 ### Red flag detection
 
-These words in the user's description usually hide an open decision. Each is a prompt to look for one, in the code first; what you find is then sorted by rule 4 like any other decision (a question, a default, or a fact). None of them obliges a question.
+These words in the user's description usually hide an open decision. Each is a prompt to look for one, in the code first; what you find is then sorted by the rule "Ask only what only the user can answer" like any other decision (a question, a default, or a fact). None of them obliges a question.
 
 | Red flag | Risk | What to find out |
 |----------|------|---------------------|
@@ -232,7 +228,7 @@ These words in the user's description usually hide an open decision. Each is a p
 
 ### Question progression
 
-The rounds below are topics to cover, not questions to ask. Cover each one by an individual question, by a default in a block, or from the code, as rule 4 sorts it.
+The rounds below are topics to cover, not questions to ask. Cover each one by an individual question, by a default in a block, or from the code, as the rule "Ask only what only the user can answer" sorts it.
 
 **Round 1: universal.** Grounded versions of these core topics:
 - What does "done" look like? (verifiable acceptance criteria)
@@ -243,7 +239,7 @@ The rounds below are topics to cover, not questions to ask. Cover each one by an
 
 **Round 2 and on: domain-specific.** For each domain detected above, cover its "Question focus" topics. Where the survey shows how the codebase already does it (the auth pattern, the pagination style, the state-management library, the cache), following that is a default, not a question; ask only where this feature has a reason to diverge or the codebase has two ways.
 
-**Round 3 and on: cross-cutting concerns.** Cover the ones that apply to this feature, again as rule 4 sorts them:
+**Round 3 and on: cross-cutting concerns.** Cover the ones that apply to this feature, sorted by that same rule:
 - Blast radius: "What could break if this feature fails?"
 - Rollback: "How do we undo this if it goes wrong?"
 - Monitoring: "What metrics/alerts should we add?"
@@ -253,11 +249,11 @@ The rounds below are topics to cover, not questions to ask. Cover each one by an
 ### Interview workflow
 
 1. Read the reality document (if a survey ran)
-2. Read any provided context, and the research findings in `reality.md` (rule 6)
+2. Read any provided context, and the research findings in `reality.md`, as the rule "Use what research found" says
 3. Detect domains and red flags from the feature name and the context
-4. Sort the open decisions into the two piles of rule 4
-5. Ask the first individual question using AskUserQuestion, written and looked up as rule 4 (b) and (c) say
-6. After the user responds, record the exchange with `forge answer` (rule 8) and read what it prints
+4. Sort the open decisions into the two piles of the rule "Ask only what only the user can answer"
+5. Ask the first individual question using AskUserQuestion, written and looked up in the ledger as that same rule says
+6. After the user responds, record the exchange with `forge answer`, as the rule "Verbatim transcript" says, and read what it prints
 7. Ask the next individual question, or present a block of defaults when a topic's questions are done
-8. When both piles are empty, ask whether to finalize (rule 5); repeat from 4 if the user adds something
+8. When both piles are empty, ask whether to finalize, as the rule "Finish when the decisions are made" says; repeat from 4 if the user adds something
 9. When the user says to finalize, go on to the spec phase

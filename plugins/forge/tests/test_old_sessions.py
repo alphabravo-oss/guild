@@ -16,6 +16,9 @@ from pathlib import Path
 
 import pytest
 
+from .test_forge_cli import forge
+from .test_style import PHASE_LABEL
+
 PLUGIN = Path(__file__).resolve().parent.parent
 OLD = Path(__file__).resolve().parent / "fixtures" / "prompts-4.17.0"
 PHASE_TEXTS = ("finalization.md", "interview.md")
@@ -50,7 +53,6 @@ LABELS = {
     "R3.5": "spec review",
     "R4": "validation",
 }
-LABEL_RE = re.compile(r"\bR(?:-pre|[0-4](?:\.\d+)?)\b(?!\.\d)")
 
 
 def _command(name: str) -> str:
@@ -101,11 +103,11 @@ def test_the_commands_translate_every_label_of_an_older_session(command):
     rows = dict(re.findall(r"^\| `(R[\d.]+)` \| ([a-z ]+?) \|$", text, re.MULTILINE))
     assert rows == LABELS
     assert "version line" in text.lower(), "says which sessions the table is for"
-    assert LABEL_RE.findall(re.sub(r"`[^`\n]*`", "", text)) == [], "a label stands outside the table"
 
 
 def test_the_label_table_covers_what_4_17_0_printed():
-    assert set(LABEL_RE.findall(_old())) <= set(LABELS)
+    printed = set(PHASE_LABEL.findall(_old()))
+    assert printed and printed <= set(LABELS)
 
 
 @pytest.mark.parametrize("command", COMMANDS)
@@ -148,11 +150,6 @@ def test_the_transcript_rule_keeps_its_number_and_the_migration_section_its_name
     assert "if spec_type is migration" in text.lower()
 
 
-def _forge(root: Path, *args: str) -> dict:
-    p = subprocess.run([str(PLUGIN / "scripts" / "forge"), "--root", str(root), *args], capture_output=True, text=True, timeout=60)
-    return json.loads(p.stdout)
-
-
 def test_the_subcommands_and_flags_4_17_0_calls_are_still_there():
     """NFR-002."""
     calls = set(re.findall(r"`forge ([a-z-]+)((?: --[a-z-]+)*)", _old()))
@@ -166,7 +163,7 @@ def test_the_subcommands_and_flags_4_17_0_calls_are_still_there():
 
 def test_an_answer_written_as_4_17_0_describes_is_still_recorded(tmp_path):
     """NFR-002: every key of 4.17.0's answer.json, and the tag in the heading it promised."""
-    sdir = _forge(tmp_path, "init", "demo thing", "--no-survey")["dir"]
+    sdir = forge(tmp_path, "init", "demo thing", "--no-survey")["dir"]
     first = {"question": "Where does per-node logic live?",
              "options": [{"label": "Agent", "description": "Per-node logic happens in the agent."}],
              "answer": "Agent", "settles": [{"thing": "per-node logic", "aspect": "place", "holds": "in the agent"}]}
@@ -177,7 +174,7 @@ def test_an_answer_written_as_4_17_0_describes_is_still_recorded(tmp_path):
               "settles": [{"n": 1, "thing": "per-node logic", "aspect": "place", "holds": "in the operator"}]}
     for d in (first, second):
         (tmp_path / sdir / "answer.json").write_text(json.dumps(d), encoding="utf-8")
-        out = _forge(tmp_path, "answer", "--dir", sdir)
+        out = forge(tmp_path, "answer", "--dir", sdir)
         assert out["ok"], out
     block = next(b for b in re.findall(r"```json\n(.*?)```", _old(), re.DOTALL) if '"settles"' in b)
     described = set(re.findall(r'"([a-z_]+)":', block)) - {"description", "id", "words", "line", "n", "thing", "aspect", "holds"}

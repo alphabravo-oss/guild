@@ -46,14 +46,14 @@ Ask each question with AskUserQuestion, and record it with `forge answer` as the
 
 ## Step 4: amend the spec
 
-Change only what an answer changed, since the rest has been reviewed and built. For each decision:
+Change only what an answer changed, since the rest has been reviewed. For each decision:
 
 - **Requirement changes:** rewrite it in place, keeping its ID, quoting the new answer with `[from A-NNN]`. A Locked requirement stays Locked only if the new answer states the decision.
 - **Requirement dropped:** remove it, and remove or reword every acceptance criterion, observable truth and table row that rested on it. Retire its ID with it, because the earlier build's report still uses that ID for the old requirement.
-- **Manual step:** move it to `## Manual Steps` as the next `MS-NNN`, citing the new answer; add the section (with its template line) if the spec has none.
+- **Manual step:** move it to `## Manual Steps` as the next `MS-NNN`, citing the new answer; add the section if the spec has none.
 - **Requirement stands:** leave it alone. If the dispute showed why a builder misread it, add the one clarifying sentence the user gave, cited.
 
-Then follow the finalization sequence in `phases/spec.md` in the session directory, which also holds the spec's rules and the review and validation phases. Start at the "forge appendix" step, so that the appendix holds the whole new transcript. Skip the "cold read" step unless an answer added a requirement: nothing else here gives a builder something new to guess. Go through the "spec review" step (`forge review-brief` prints the `model` for the spawn) and the "gate in code" step, and carry on in that file's own order up to the "delete the state file" step. There "Hand over the next build" below takes over.
+Then follow the finalization sequence in `phases/spec.md` in the session directory, which also holds the spec's rules and the spec review and validation phases. Start at the "forge appendix" step, so that the appendix holds the whole new transcript. Skip the "cold read" step unless an answer added a requirement, because each pass costs the user another round of questions. Go through the "spec review" step and the "gate in code" step, and carry on in that file's own order up to the "delete the state file" step. There "Hand over the next build" below takes over.
 
 If no answer changed the spec, skip this and say so.
 
@@ -89,7 +89,8 @@ The first line of each phase file names the forge version that wrote it: `<!-- f
 | `R3.5` | spec review |
 | `R4` | validation |
 
-Two things can be missing from a session older still:
+Three things can be missing from a session older still:
 
 - **The finalization sequence, or a phase file.** When `phases/spec.md` has no finalization sequence heading, in upper or lower case, read `${CLAUDE_PLUGIN_ROOT}/prompts/finalization.md`, and `spec-review.md` and `validate.md` beside it. When there is no `phases/interview.md`, read `interview.md` there.
+- **The model for the spec reviewer.** When the spec review in `phases/spec.md` does not say where it comes from, `${CLAUDE_PLUGIN_ROOT}/prompts/spec-review.md` does.
 - **The ledger.** A session directory from before 4.16 has no `decisions.md`; `forge answer` starts one.

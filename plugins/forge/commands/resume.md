@@ -80,8 +80,7 @@ Once the user selects an interview:
 A resumed interview follows the same rules as a fresh one. They are on disk in the session directory:
 
 1. **The prompt stored in the state file** names the phase files beside it (`phases/research.md`, `phases/interview.md`, `phases/spec.md`) and says when to read each. Start with the file for the phase you are resuming.
-2. **The run plan and the survey rules** are in `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`. Read it only for a run stopped before the interview; after that, nothing in it applies.
-3. **The spec-reviewer's model** is whatever `forge review-brief` prints as `model`: the option as it was when the session started.
+2. **The run plan and the survey rules** are in `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`. Read it in full only for a run stopped before the interview. From the interview on, the phase files hold the instructions; where one of them names a section of the command, that section is in `plan.md`.
 
 When the user gives the word to finalize, follow the finalization sequence in `phases/spec.md` in full: from its first steps and the "write the spec body" step, through the "delete the state file" step, to `<promise>SPEC FORGED</promise>`. A resumed spec passes the same gates as any other, because an interruption says nothing about whether the spec is right.
 
@@ -107,7 +106,8 @@ The first line of each phase file names the forge version that wrote it: `<!-- f
 | `R3.5` | spec review |
 | `R4` | validation |
 
-Two things can be missing from a session older still:
+Three things can be missing from a session older still:
 
 - **The finalization sequence.** When `phases/spec.md` has no such heading, in upper or lower case, or there are no phase files at all, read `${CLAUDE_PLUGIN_ROOT}/prompts/finalization.md` for the sequence (where it says `{{PLUGIN_ROOT}}`, that is `${CLAUDE_PLUGIN_ROOT}`). Where the session's own text says to write the appendix by hand, run `forge appendix` in its place.
+- **The model for the spec reviewer.** When the spec review in `phases/spec.md` does not say where it comes from, `${CLAUDE_PLUGIN_ROOT}/prompts/spec-review.md` does.
 - **The ledger.** A session started before 4.16 has no `decisions.md`: `forge answer` starts one, and it holds only what is settled from here on.
