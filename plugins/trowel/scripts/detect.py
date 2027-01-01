@@ -14,8 +14,12 @@ Docker, or that is a ``Verification:`` line, backticked or written bare after
 for contrast ("unit tests run with `mage test`"). It also reads the
 repository for the targets that run such checks (Makefile, magefile,
 package.json scripts, justfile). It also names what the check needs before it
-can start here: its runner on PATH, a Docker daemon when its definition uses
-one, and a dry start that compiles or lists it without running it. When the
+can start here: the programs it runs on PATH, a Docker daemon when its
+definition uses one, and a dry start that compiles or lists it without running
+it. The check can be any shell command (``(cd a && uv run pytest) && make e2e``):
+the programs are read out of it where that can be done safely, and where it
+cannot, no program is checked, so a command trowel cannot read never blocks a
+build. When the
 spec talks about such a check but no command can be matched, it returns
 nothing and the workflow asks one cheap agent to name it.
 """
@@ -23,7 +27,9 @@ nothing and the workflow asks one cheap agent to name it.
 from __future__ import annotations
 
 import json
+import os
 import re
+import shlex
 import shutil
 from pathlib import Path
 
@@ -134,7 +140,14 @@ def detect(root: Path) -> dict:
 INTEG_WORDS = re.compile(r"\b(e2e|end[- ]to[- ]end|integration|acceptance|smoke)\b", re.IGNORECASE)
 RUNNERS = ("make", "mage", "npm", "pnpm", "yarn", "bun", "npx", "just", "task", "go", "pytest", "python", "python3",
            "cargo", "mvn", "gradle", "./gradlew", "dotnet", "bash", "sh", "docker", "tox", "nox", "uv")
-NEEDS_DOCKER = re.compile(r"docker|testcontainers|\bkind\b|compose|podman", re.IGNORECASE)
+# What says a check uses containers. "kind" and "compose" count only as the tools: `kind create cluster`,
+# `compose up`, compose.yaml. The bare words matched "this kind of", "compose" and "decompose" in ordinary
+# files and asked a pytest suite for a Docker daemon.
+NEEDS_DOCKER = re.compile(
+    r"docker|testcontainers|podman"
+    r"|\bkind\s+(?:create|delete|load|get|export|build)\b|\bkind\.x-k8s\.io|sigs\.k8s\.io/kind|kindest/node"
+    r"|\bcompose\s+(?:up|down|run|exec|build|pull|start|stop|-f|--file)\b|\bcompose[\w.-]*\.ya?ml\b",
+    re.IGNORECASE)
 SPAN = re.compile(r"`([^`\n]+)`")
 BARE = re.compile(r"(?:\b(?:run|runs|running)|verification:)[\s*_]+((?:make|mage|just|task)\s+[a-z][\w:.-]*)", re.IGNORECASE)
 VERIFY_LINE = re.compile(r"\bverification:", re.IGNORECASE)
@@ -284,28 +297,185 @@ def _is_unit_test(cmd: str, unit: set[str]) -> bool:
     return len(words) == 2 and words[0] in ("make", "mage", "just", "task") and words[1] in UNIT_NAMES
 
 
+# ---------------------------------------------------------------------------
+# Reading a check's command
+# ---------------------------------------------------------------------------
+_OPERATORS = set("();<>|&")
+# Words the shell runs itself, so there is no program to look for.
+_BUILTINS = {"cd", "pushd", "popd", "export", "unset", "set", "source", ".", "echo", "printf", "test", "[", "[[", "true",
+             "false", ":", "wait", "read", "trap", "umask", "ulimit", "shift", "return", "exit", "local", "declare",
+             "typeset", "readonly", "alias", "unalias", "kill", "type", "hash", "let", "break", "continue", "getopts",
+             "shopt", "eval", "command", "builtin", "pwd"}
+# After these the next word is still a command.
+_OPENERS = {"{", "!", "do", "time"}
+_PREFIXES = {"exec", "nohup", "env"}
+_CLOSERS = {"}", "done", "for", "select"}
+# A command that asks whether something is there. What follows it up to the next `;` may be a program the
+# command is written to do without (`command -v nvm && nvm use; npm test`), so it is not checked.
+_GUARDS = {"test", "[", "[[", "command", "type", "hash", "which"}
+# With these in it, which programs the command must have cannot be told from the text alone: a branch that
+# may never run (`a || b`, if, while), a function it defines, a case pattern, a here-document's body.
+# Nothing is checked then.
+_UNREADABLE = {"case", "function", "if", "while", "until"}
+_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+
+
+def _tokens(cmd: str) -> list[str] | None:
+    """The command as shell words, operators apart from the words they touch; None when it cannot be split."""
+    try:
+        lex = shlex.shlex(cmd, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        return list(lex)
+    except ValueError:
+        return None
+
+
+def _is_op(tok: str) -> bool:
+    return bool(tok) and set(tok) <= _OPERATORS
+
+
+def _read(cmd: str, depth: int = 0) -> dict:
+    """What a shell command runs, read from its text.
+
+    ``programs``: each program it starts, in order, as ``(word, directory)``; ``directory`` is
+    where the command has moved to by then with ``cd`` ("" at the start, None when it cannot be
+    known). ``paths``: the arguments that look like paths, with the same directory.
+    ``simple``: one program and its arguments, nothing else; ``words`` are then its words.
+    ``ok``: False when the command could not be read; it then names no programs at all."""
+    none = {"ok": False, "programs": [], "paths": [], "simple": False, "words": _bare(cmd).split()}
+    toks = _tokens(cmd)
+    if toks is None or depth > 3:
+        return none
+    if any(t in _UNREADABLE or (_is_op(t) and any(x in t for x in ("()", "||", "<<"))) for t in toks):
+        return none
+    programs: list[tuple[str, str | None]] = []
+    paths: list[tuple[str, str | None]] = []
+    here: str | None = ""
+    saved: list[str | None] = []
+    at_start, simple, guarded, i = True, True, False, 0
+    while i < len(toks):
+        t = toks[i]
+        i += 1
+        if _is_op(t):
+            simple = False
+            for ch in t:  # `((` and `))` come as one token
+                if ch == "(":
+                    saved.append(here)
+                elif ch == ")" and saved:
+                    here = saved.pop()
+            if ";" in t or "(" in t or ")" in t:
+                guarded = False
+            if t.rstrip("&").endswith(("<", ">")):
+                i += 1  # the word after a redirection is a file, not a command or an argument
+            else:
+                at_start = not t.endswith(")")  # after a closed group come operators, not a new command
+            continue
+        if not at_start:
+            if "/" in t and not t.startswith("-"):
+                paths.append((t, here))
+            continue
+        if _ASSIGN.match(t):
+            continue
+        if t in _OPENERS:
+            simple = False
+            continue
+        if t in _PREFIXES:
+            simple = False
+            if i < len(toks) and toks[i].startswith("-"):
+                at_start = False  # options of the prefix itself: what follows them is not known to be a program
+            continue
+        at_start = False
+        if t in _CLOSERS:
+            simple = False
+            continue
+        if t in ("cd", "pushd"):
+            simple = False
+            to = toks[i] if i < len(toks) and not _is_op(toks[i]) else ""
+            plain = bool(to) and re.fullmatch(r"[\w./+\-]+", to) and not to.startswith(("/", "-"))
+            here = os.path.normpath(os.path.join(here, to)) if plain and here is not None else None
+            if plain:
+                i += 1
+            continue
+        if t in ("bash", "sh", "zsh", "dash") and "-c" in toks[i:i + 3]:
+            simple = False
+            k = toks.index("-c", i) + 1
+            inner = _read(toks[k], depth + 1) if k < len(toks) else none
+            if not inner["ok"]:
+                return none
+            join = lambda d: d if here == "" else None if d is None or here is None else os.path.normpath(os.path.join(here, d))  # noqa: E731
+            programs += [(w, join(d)) for w, d in inner["programs"]]
+            paths += [(w, join(d)) for w, d in inner["paths"]]
+            while i < len(toks) and not _is_op(toks[i]):
+                i += 1
+            continue
+        if t in _GUARDS:
+            guarded = True
+        if guarded or t in _BUILTINS or t.startswith("-") or re.search(r"[$`*?\[\]{}~=\\\s]", t):
+            simple = False
+            continue
+        programs.append((t, here))
+    simple = simple and len(programs) == 1
+    return {"ok": True, "programs": programs, "paths": paths, "simple": simple, "words": _bare(cmd).split()}
+
+
 def _paths_in(cmd: str) -> list[str]:
-    return [t for t in cmd.split()[1:] if "/" in t and not t.startswith("-")]
+    """The paths a command names, from the project directory it is run in (``cd a && pytest tests/x`` names ``a/tests/x``)."""
+    r = _read(cmd)
+    if not r["ok"]:
+        return [t for t in cmd.split()[1:] if "/" in t and not t.startswith("-")]
+    # A program named by path (`./scripts/e2e.sh`) is part of the check's definition. A directory the command
+    # only moves into is not: `cd plugins/forge && uv run pytest` made every file of that plugin the definition.
+    named = r["paths"] + [(w, d) for w, d in r["programs"] if "/" in w and not w.startswith("/")]
+    return list(dict.fromkeys(os.path.join(d, w) if d else w for w, d in named if d is not None))
+
+
+def _runner_needs(cmd: str) -> list[dict]:
+    """What must be true of each program the command starts: on PATH, or an executable file where it is named by path."""
+    needs, seen = [], set()
+    for prog, where in _read(cmd)["programs"]:
+        if prog in seen or prog in ("bash", "sh") or prog.startswith("/"):
+            continue
+        seen.add(prog)
+        if "/" in prog:
+            if where == "":  # after a cd, a relative path is no longer one from the check's directory
+                needs.append({"what": f"{prog} exists", "command": f"test -x {shlex.quote(prog)}"})
+        else:
+            needs.append({"what": f"{prog} on PATH", "command": f"command -v {shlex.quote(prog)}"})
+    return needs
+
+
+def _files_under(d: Path, limit: int = 400) -> list[Path]:
+    """Up to ``limit`` files under a directory, leaving out installed dependencies, caches and build output."""
+    out: list[Path] = []
+    for base, dirs, names in os.walk(d):
+        dirs[:] = sorted(x for x in dirs if x not in SKIP_DIRS and not x.startswith("."))
+        for n in sorted(names):
+            out.append(Path(base) / n)
+            if len(out) >= limit:
+                return out
+    return out
 
 
 def describe(root: Path, cmd: str, cwd: str = "", why: str = "", text: str = "", exists: bool = True) -> dict:
-    """An integration check with what it needs before it can start here."""
+    """An integration check with what it needs before it can start here.
+
+    Only a simple command (one program and its arguments) gets a dry start: a dry start built
+    from the first word of ``make a && make b`` would run the second half for real."""
     root = Path(root)
-    words = _bare(cmd).split()
+    read = _read(cmd)
+    words = read["words"] if read["simple"] else []
     runner = words[0] if words else ""
-    needs = []
-    if runner and not runner.startswith(("./", "/")) and runner not in ("bash", "sh"):
-        needs.append({"what": f"{runner} on PATH", "command": f"command -v {runner}"})
-    elif runner.startswith("./"):
-        needs.append({"what": f"{runner} exists", "command": f"test -x {runner}"})
+    needs = _runner_needs(cmd)
     body = text
     for p in _paths_in(cmd):
         d = root / cwd / p.replace("/...", "").rstrip("/")
-        files = [d] if d.is_file() else (list(d.rglob("*"))[:400] if d.is_dir() else [])
-        for f in files:
-            if f.is_file() and f.stat().st_size < 500_000:
-                body += f.read_text(encoding="utf-8", errors="replace")
-    if NEEDS_DOCKER.search(body):
+        for f in [d] if d.is_file() else _files_under(d) if d.is_dir() else []:
+            try:
+                if f.is_file() and f.stat().st_size < 500_000:
+                    body += f.read_text(encoding="utf-8", errors="replace") + "\n"
+            except OSError:
+                continue
+    if NEEDS_DOCKER.search(body) or any(p in ("docker", "docker-compose", "podman", "kind") for p, _ in read["programs"]):
         needs.append({"what": "a running Docker daemon (the check's definition uses containers)", "command": "docker info"})
     dry = "mage -l" if runner == "mage" else None
     if exists:
