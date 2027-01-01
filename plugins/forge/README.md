@@ -4,7 +4,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/forge-4.17.0-1E88E5?style=flat-square" alt="forge 4.17.0"/>
+  <img src="https://img.shields.io/badge/forge-4.17.1-1E88E5?style=flat-square" alt="forge 4.17.1"/>
   <img src="https://img.shields.io/badge/guild-pipeline-1E88E5?style=flat-square" alt="guild pipeline"/>
   <img src="https://img.shields.io/badge/Claude%20Code-plugin-8E44AD?style=flat-square" alt="Claude Code plugin"/>
   <img src="https://img.shields.io/badge/license-MIT-2E7D32?style=flat-square" alt="MIT license"/>
@@ -186,7 +186,7 @@ To persist it, put the same `pluginConfigs` block in `~/.claude/settings.json`. 
 
 Frontmatter pins are always literal. An agent declaring `model: ${user_config.model}` fails at spawn time — the placeholder reaches the model resolver unsubstituted — so the option can never rewrite a pin. Each pin is the floor, and the configured value is applied at spawn time on top of it.
 
-Forge ships no MCP server, so the value travels through command content instead, and code decides what it means. `/forge:plan` hands the option to its first command as text (`forge init --model-option '${user_config.model}'`; `/forge:amend` does the same on `forge amend-brief`). `forge.py` checks it once: an empty string is an unset option, a `${...}` placeholder still in place means nothing substituted it, one of `opus`, `sonnet`, `haiku`, `fable`, `inherit` is kept for the session, and anything else stops the run with a message naming the five accepted values. The `init` line prints which of these it was as `model_option`, so you can see whether your setting arrived.
+Forge ships no MCP server, so the value travels through command content instead, and code decides what it means. `/forge:plan` hands the option to code as text, in a command the session runs right after `init` (`forge model-option --value '${user_config.model}'`; `/forge:amend` does the same on `forge amend-brief`). It is not on the `!` line that runs `init`: Claude Code runs that line without substituting the option, so the placeholder arrived there untouched. `forge.py` checks it once: an empty string is an unset option, a `${...}` placeholder still in place means nothing substituted it, one of `opus`, `sonnet`, `haiku`, `fable`, `inherit` is kept for the session, and anything else stops the run with a message naming the five accepted values. The command prints which of these it was as `model_option`, so you can see whether your setting arrived.
 
 The session then gets the model from code, not from prose: `forge review-brief` prints `model` and a `spawn` line for `forge:spec-reviewer` at R3.5, and `forge status` prints `model` for `foundry:flow-mapper` at the V3 brownfield R0 step (the † agent above). No other spawn takes it: `forge:researcher` at R1.5 keeps its own frontmatter pin, and the survey agents, the cold reader and the interview main thread keep inheriting your session model. **An unset option yields no `model` parameter at all**, so the agent's own frontmatter decides. Because the value is kept with the session, a resumed session and a later `/forge:amend` use the option too. Foundry's half of the pilot uses a different path: its MCP server receives the value as an environment variable and owns the policy centrally.
 
@@ -202,7 +202,7 @@ A blocked model does not fail the spawn. Claude Code checks the value against yo
 
 | Script | What it does |
 |---|---|
-| `scripts/forge` (`forge.py`) | The one command line the session runs. Each command prints one JSON line: `init`, `status`, `answer`, `ledger`, `size`, `appendix`, `review-brief`, `review`, `validate`, `handoff`, `amend-brief`, `report`. `status` works out a session's phase from its files (for `/forge:resume`) and prints the spawn model; `appendix` attaches the transcript to the spec, and `validate` refreshes it before the gate; `answer` counts questions against `--max-questions`. The scripts below are what it runs |
+| `scripts/forge` (`forge.py`) | The one command line the session runs. Each command prints one JSON line: `init`, `model-option`, `status`, `answer`, `ledger`, `size`, `appendix`, `review-brief`, `review`, `validate`, `handoff`, `amend-brief`, `report`. `status` works out a session's phase from its files (for `/forge:resume`) and prints the spawn model; `appendix` attaches the transcript to the spec, and `validate` refreshes it before the gate; `answer` counts questions against `--max-questions`. The scripts below are what it runs |
 | `scripts/session.py` | Creates the session directory and assembles the session's instructions from `prompts/`; run by `forge init` |
 | `prompts/` | The words of every instruction, one file per phase. `session.py` decides which a run gets and fills in the session's values |
 | `scripts/validate-spec.py` | Deterministic R4 gate; verifies citations, coverage, verbatim Locked-fidelity, frontmatter version. Exits non-zero on any failure. `--seal` stamps a passing spec |
@@ -229,6 +229,7 @@ Current baseline: **106 passed + 1 skipped** (synthetic-fixture suite). The skip
 |---|---|
 | 4.14.0 | A default is checked against every earlier answer before it is offered; a changed answer is recorded with a `**Replaces:**` line and the validator refuses a spec that still carries the replaced words |
 | 4.15.0 | Defaults and options are written so they cannot collide (one decision per sentence, named scope, no restated answers) and each is looked up in a ledger of settled points, `decisions.md`, before it is offered |
+| 4.17.1 | The `model` option reaches code again: `/forge:plan` passes it in a command of its own (`forge model-option`), because Claude Code does not substitute it on the `!` line |
 | 4.17.0 | The prompts no longer contradict each other (the run plan comes first everywhere; research and implicit facts follow it). Code does what prompts used to ask for by hand: `forge appendix` attaches the transcript, `forge status` works out the phase, `forge init` reads the `model` option, `forge answer` counts `--max-questions`. The finalization sequence is in the session's phase files; survey agents are `general-purpose`; no `draft.md` |
 | 4.16.0 | One `forge` command line, one JSON line per command: `forge answer` is the only writer of the transcript and keeps the decision ledger in code. The reviewer reports every contradiction in one pass and then re-checks only its flags. `report.md` with timings and counts. A short `/forge:help`, tested against the commands and flags it describes. `setup-forge.sh` is gone: its text is in `prompts/` and its logic in `session.py` |
 | 4.13.0 | The seal (`validate-spec.py --seal`); `## Manual Steps`; each later phase's rules read from a file when the run reaches it |

@@ -2,6 +2,7 @@
 """forge's code steps, one command each. Every command prints one JSON line.
 
     forge init          [--model-option VALUE] FEATURE [the flags of /forge:plan]
+    forge model-option  --dir DIR --value VALUE
     forge status        --dir DIR
     forge answer        --dir DIR [--file JSON]
     forge ledger        --dir DIR [--thing TEXT ...]
@@ -23,8 +24,10 @@ numbers them, checks every `Replaces` quote against the answer it names, and
 writes one line per settled point to decisions.md, so the ledger the interview
 looks defaults up in cannot fall behind the transcript.
 
-`init` and `amend-brief` take the plugin's `model` option as the command file
-received it (`--model-option`), check it, and keep it for the session;
+`model-option` and `amend-brief` take the plugin's `model` option as the command
+file received it, check it, and keep it for the session (the option is
+substituted into a command's text, not into the `!` line that runs `init`, so
+/forge:plan hands it over in a command of its own);
 `review-brief` and `status` print it as `model`, so no prompt has to read the
 option. `status` also works out which phase the session is in from the files it
 holds, and writes that to state.md for /forge:resume.
@@ -147,7 +150,7 @@ def take_model_option(rest: list[str]) -> tuple[list[str], str | None]:
 def spawn_model(sdir: Path) -> str:
     """The model the session's steerable spawns take: what the latest init or amend recorded."""
     for e in reversed(events(sdir)):
-        if e.get("event") in ("init", "amend") and "model" in e:
+        if e.get("event") in ("init", "amend", "model-option") and "model" in e:
             return e["model"]
     return ""
 
@@ -180,6 +183,15 @@ def cmd_init(root: Path, rest: list[str]) -> dict:
     (sdir / "start.md").write_text(made.pop("prompt"), encoding="utf-8")
     record(sdir, "init", args=rest, model=model, model_option=how)
     return {"ok": True, **made, "read": f"{made['dir']}/start.md", "model": model, "model_option": how}
+
+
+def cmd_model_option(sdir: Path, a) -> dict:
+    try:
+        model, how = model_option(a.value)
+    except ValueError as e:
+        return stop(str(e))
+    record(sdir, "model-option", model=model, model_option=how)
+    return {"ok": True, "model": model, "model_option": how}
 
 
 # --------------------------------------------------------------------- status
@@ -660,9 +672,11 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--root", default=".")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init").add_argument("rest", nargs=argparse.REMAINDER)
-    for name in ("status", "answer", "ledger", "size", "review-brief", "review", "appendix", "validate", "handoff", "report"):
+    for name in ("model-option", "status", "answer", "ledger", "size", "review-brief", "review", "appendix", "validate", "handoff", "report"):
         s = sub.add_parser(name)
         s.add_argument("--dir", required=True)
+        if name == "model-option":
+            s.add_argument("--value", default="")
         if name == "answer":
             s.add_argument("--file")
         if name == "ledger":
@@ -698,7 +712,7 @@ def main(argv: list[str]) -> int:
             out = {"answer": lambda: cmd_answer(sdir, a), "ledger": lambda: cmd_ledger(sdir, a), "size": lambda: cmd_size(root, sdir),
                    "review-brief": lambda: cmd_review_brief(sdir), "review": lambda: cmd_review(root, sdir),
                    "validate": lambda: cmd_validate(root, sdir, a.seal), "handoff": lambda: cmd_handoff(root, sdir, a),
-                   "report": lambda: cmd_report(sdir), "status": lambda: cmd_status(sdir), "appendix": lambda: cmd_appendix(sdir)}[a.cmd]()
+                   "report": lambda: cmd_report(sdir), "status": lambda: cmd_status(sdir), "model-option": lambda: cmd_model_option(sdir, a), "appendix": lambda: cmd_appendix(sdir)}[a.cmd]()
             if a.cmd != "status":
                 mark_phase(sdir)
     print(json.dumps(out))

@@ -15,7 +15,7 @@ In brownfield mode, R0 produces a grounded flow graph instead of the four-agent 
 
 1. Spawn ONE `flow-mapper` agent (full content of `${CLAUDE_PLUGIN_ROOT}/../foundry/agents/flow-mapper.md` as prompt, or `subagent_type: "foundry:flow-mapper"` if registered).
 
-   **Model for this spawn.** It comes from forge's `model` option, which code read when the session started. Use the `model` value the `forge init` line printed, or run `forge status` for it. When it is an empty string the option is unset: pass no `model` parameter at all (an empty `model` is a malformed spawn), and the agent's own frontmatter decides. Otherwise pass it as the `model` parameter. Before spawning, say which in your response (`spawning flow-mapper with model=<value>` or `spawning flow-mapper with no model parameter (option unset)`): forge keeps no spawn log, so that line is the record.
+   **Model for this spawn.** It comes from forge's `model` option, which code read when the session started. Run `forge status` and use the `model` it prints. When it is an empty string the option is unset: pass no `model` parameter at all (an empty `model` is a malformed spawn), and the agent's own frontmatter decides. Otherwise pass it as the `model` parameter. Before spawning, say which in your response (`spawning flow-mapper with model=<value>` or `spawning flow-mapper with no model parameter (option unset)`): forge keeps no spawn log, so that line is the record.
 
 2. Input to flow-mapper:
    - `project_root`: the target codebase.

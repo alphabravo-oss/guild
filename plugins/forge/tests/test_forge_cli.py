@@ -228,13 +228,29 @@ def test_the_model_option_is_checked_at_init_and_printed_for_the_spawn(tmp_path)
 
 
 def test_plan_and_amend_hand_the_option_to_code_and_carry_no_reading_rules():
-    """One place decides what the option means: forge.py. The commands only pass it on, single-quoted so the shell leaves it alone."""
-    for name, sub in (("plan.md", "init"), ("amend.md", "amend-brief")):
+    """One place decides what the option means: forge.py. The commands only pass it on, single-quoted so the shell leaves it alone.
+
+    plan.md passes it in a command the session runs, never on the `!` line: Claude Code runs that line
+    without substituting the option (a 4.17.0 run with the option unset printed "not substituted")."""
+    for name, sub in (("plan.md", "model-option --dir <dir> --value"), ("amend.md", "amend-brief --model-option")):
         text = (PLUGIN / "commands" / name).read_text()
         assert text.count("${user_config.model}") == 1, f"{name} passes the option to code once"
-        assert f"{sub} --model-option '${{user_config.model}}'" in text
+        assert f"{sub} '${{user_config.model}}'" in text
         assert "between the arrows" not in text and "Exactly one of" not in text
+    plan = (PLUGIN / "commands" / "plan.md").read_text()
+    bang = plan[plan.index("```!"):plan.index("```", plan.index("```!") + 4)]
+    assert "user_config" not in bang
     assert "user_config" not in (PLUGIN / "commands" / "resume.md").read_text()
+
+
+def test_model_option_command_keeps_the_value_for_the_session(session):
+    root, sdir = session
+    assert forge(root, "model-option", "--dir", sdir, "--value", "")["model_option"] == "unset"
+    assert forge(root, "model-option", "--dir", sdir, "--value", "${user_config.model}")["model_option"] == "not substituted"
+    bad = forge(root, "model-option", "--dir", sdir, "--value", "gpt")
+    assert bad["ok"] is False and "Accepted values are: opus, sonnet, haiku, fable, inherit." in bad["stop"]
+    assert forge(root, "model-option", "--dir", sdir, "--value", "opus") == {"ok": True, "model": "opus", "model_option": "opus"}
+    assert forge(root, "status", "--dir", sdir)["model"] == "opus"
 
 
 def test_appendix_is_written_by_code_and_follows_the_transcript(session):

@@ -8,12 +8,18 @@ disable-model-invocation: "true"
 # Forge Plan Command
 
 ```!
-"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" init --model-option '${user_config.model}' $ARGUMENTS
+"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" init $ARGUMENTS
 ```
 
 The command above printed one JSON line. If `ok` is false, show `stop` and end here. Otherwise **Read the file it names as `read` in full, now**: it is the session prompt for this session, and `dir` is the session directory.
 
-The line's `model_option` says how forge's `model` option arrived (`unset`, `not substituted`, or the value), and code keeps it for the session: `forge review-brief` and `forge status` print the model for the two spawns that take it (the spec reviewer at R3.5, and the flow-mapper on a brownfield run). You never read the option yourself.
+**Then hand forge's `model` option to code.** Run the command below exactly as written, changing only `<dir>` to the session directory. The text between the single quotes is the option as this file received it; do not read it, correct it or leave it out.
+
+```bash
+"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" model-option --dir <dir> --value '${user_config.model}'
+```
+
+If `ok` is false, show `stop` and end here. Otherwise code keeps the value for the session: `forge review-brief` and `forge status` print the model for the two spawns that take it (the spec reviewer at R3.5, and the flow-mapper on a brownfield run). You never decide what the option means.
 
 You are now conducting a codebase-aware specification interview. Follow that prompt exactly.
 
@@ -176,4 +182,4 @@ When the user says "done", "finalize", "finished", or similar, read `phases/spec
 
 Applies only when the R-pre run plan switched the flow delta on, which happens only when the user passed `--brownfield` or asked for it. **Before R0, read `${CLAUDE_PLUGIN_ROOT}/references/brownfield.md` in full and follow it**: it replaces R0 (flow-map) and R2 (hop-by-hop interview) and adds to R3 and R4. Do not read it on any other run.
 
-The `flow-mapper` spawn in its R0 step 1 takes its model from forge's `model` option, like the spec reviewer: use the `model` the `forge init` line printed (or `forge status`, after a resume), as that step says.
+The `flow-mapper` spawn in its R0 step 1 takes its model from forge's `model` option, like the spec reviewer: use the `model` that `forge status` prints, as that step says.
