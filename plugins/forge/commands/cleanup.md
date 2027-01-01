@@ -37,7 +37,7 @@ Then STOP.
 List the files that will be deleted, then ask the user for confirmation using AskUserQuestion:
 
 > "Found N state files and M survey directories. What should I clean up?"
-> - "State files only" — Remove state.md and draft.md (keep survey data for reference)
+> - "State files only" — Remove state.md, and draft.md where an older forge left one (keep survey data for reference)
 > - "Everything" — Remove entire forge-specs/ directory
 > - "Cancel" — Don't delete anything
 

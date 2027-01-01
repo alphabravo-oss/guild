@@ -1,5 +1,4 @@
 
-## PHASE R1.5: RESEARCH — Skipped (--no-survey mode)
+## PHASE R1.5: RESEARCH — Skipped (--no-survey)
 
-R1.5 is skipped because --no-survey was passed. No codebase reality doc = no targeted research possible. Proceed directly to PHASE R2.
-
+`--no-survey` was passed: there is no reality document to check claims against, so no researcher is spawned. Go on to PHASE R1.75 below.

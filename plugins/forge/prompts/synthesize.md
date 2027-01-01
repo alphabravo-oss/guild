@@ -1,9 +1,9 @@
 
 ## PHASE R1: SYNTHESIZE — Build Codebase Reality Document
 
-Read ALL 4 survey files (architecture.md, data.md, surface.md, infra.md) and synthesize them into a single **reality document**. Write this to the reality path specified in SESSION INFORMATION below. The reality document captures inside-in codebase knowledge. Ecosystem orientation is added later in R1.5 RESEARCH.
+Runs when a survey ran. Read every survey file that exists in the survey directory (the run plan decides how many there are: up to four of architecture.md, data.md, surface.md, infra.md) and synthesize them into a single **reality document**. Write it to the reality path in SESSION INFORMATION below. It holds what this codebase is; what is current outside it is added in R1.5 RESEARCH when the run plan switches research on.
 {{SYNTH_CONTEXT}}
-**Key instruction:** Do NOT just concatenate the survey files. Synthesize them — cross-reference findings, resolve contradictions, and prioritize information relevant to the feature being built ("{{FEATURE_NAME}}").
+Do not concatenate the survey files. Cross-reference their findings, resolve contradictions, and prioritize information relevant to the feature being built ("{{FEATURE_NAME}}").
 
 Structure the reality document as:
 
@@ -51,9 +51,13 @@ requirements in the spec (fix X before building Y). Do not assume existing code 
 - Missing test coverage
 - Tech debt that affects this feature area
 - Performance considerations
+
+## Request vs code
+- Every finding from the survey files' "Request vs code" sections, duplicates merged, each with file:line
+- "None found" when the request trace ran and found nothing; "Not traced" when the run plan switched the trace off
 ```
 
-This document is the foundation for every interview question. Every question you ask in R2 should reference specific findings from this document. If foundation health issues were found, ask the user whether to fix them as part of this feature or treat them as separate work.
+The interview is grounded in this document: a question in R2 names the finding it comes from. Each "Request vs code" mismatch, and each foundation issue the new work depends on, becomes a question to the user in R2 (fix it here, or treat it as separate work); neither is settled silently in the spec.
 
-**After writing the reality document, proceed to PHASE R1.5 (RESEARCH).**
+**After writing the reality document, read the research phase file named below and go on to R1.5, or to R1.75 when the run plan switched research off.**
 

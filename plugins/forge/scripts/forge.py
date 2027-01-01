@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """forge's code steps, one command each. Every command prints one JSON line.
 
-    forge init          FEATURE [the flags of /forge:plan]
+    forge init          [--model-option VALUE] FEATURE [the flags of /forge:plan]
+    forge status        --dir DIR
     forge answer        --dir DIR [--file JSON]
     forge ledger        --dir DIR [--thing TEXT ...]
     forge size          --dir DIR
     forge review-brief  --dir DIR
     forge review        --dir DIR
+    forge appendix      --dir DIR
     forge validate      --dir DIR [--seal]
     forge handoff       --dir DIR [--continue-from RUN]
-    forge amend-brief   [--run RUN]
+    forge amend-brief   [--run RUN] [--model-option VALUE]
     forge report        --dir DIR
 
 DIR is the session directory `forge init` names (forge-specs/<slug>). Read
@@ -20,6 +22,16 @@ why and nothing was changed.
 numbers them, checks every `Replaces` quote against the answer it names, and
 writes one line per settled point to decisions.md, so the ledger the interview
 looks defaults up in cannot fall behind the transcript.
+
+`init` and `amend-brief` take the plugin's `model` option as the command file
+received it (`--model-option`), check it, and keep it for the session;
+`review-brief` and `status` print it as `model`, so no prompt has to read the
+option. `status` also works out which phase the session is in from the files it
+holds, and writes that to state.md for /forge:resume.
+
+`appendix` puts the whole of transcript.md under the spec body as its appendix,
+replacing any appendix already there; `validate` does the same before it runs
+the gate, so the appendix is never written by hand and never behind.
 
 `review` checks the reviewer's spec-review.json, numbers the round and keeps a
 copy; `review-brief` says whether the next review is a full pass or a re-check
@@ -54,6 +66,9 @@ NUMBERED_RE = re.compile(r"^\s*(\d+)\.\s+\S", re.MULTILINE)
 HEADING_RE = re.compile(r"^##\s+([QA])-(\d+)\b", re.MULTILINE)
 AUTO_RE = re.compile(r"^##\s+A-AUTO-(\d+)\b", re.MULTILINE)
 REVIEW_N_RE = re.compile(r"^spec-review-(\d+)\.json$")
+MODELS = ("opus", "sonnet", "haiku", "fable", "inherit")
+APPENDIX_HEAD = ("## Appendix: Interview Transcript (EMBEDDED VERBATIM)\n\n"
+                 "> This is the source of truth. Every citation marker in the spec above resolves to an answer block below.\n\n")
 STOP = frozenset("the a an of to in on for and or with by is are be it its that this as at from each every any all not no".split())
 
 _vs = None
@@ -102,11 +117,55 @@ def err(msg: str) -> dict:
     return {"ok": False, "error": msg.strip()}
 
 
+# --------------------------------------------------------------- model option
+
+def model_option(raw: str | None) -> tuple[str, str]:
+    """(the model to pass at a steerable spawn, how the option arrived).
+
+    The option reaches a command file as text. Empty is an unset option; a
+    `${...}` placeholder still in place means nothing substituted it (the
+    option is not declared in this build). Both give "", which is "pass no
+    model parameter". Anything outside MODELS raises ValueError."""
+    v = (raw or "").strip()
+    if not v:
+        return "", "unset"
+    if v.startswith("${"):
+        return "", "not substituted"
+    if v not in MODELS:
+        raise ValueError(f'forge model option: "{v}" is not an accepted value. Accepted values are: {", ".join(MODELS)}.')
+    return v, v
+
+
+def take_model_option(rest: list[str]) -> tuple[list[str], str | None]:
+    """`--model-option VALUE` taken out of an argument list."""
+    if "--model-option" not in rest:
+        return rest, None
+    i = rest.index("--model-option")
+    return rest[:i] + rest[i + 2:], (rest[i + 1] if i + 1 < len(rest) else "")
+
+
+def spawn_model(sdir: Path) -> str:
+    """The model the session's steerable spawns take: what the latest init or amend recorded."""
+    for e in reversed(events(sdir)):
+        if e.get("event") in ("init", "amend") and "model" in e:
+            return e["model"]
+    return ""
+
+
+def spawn_line(agent: str, model: str) -> str:
+    return f"spawning {agent} with model={model}" if model else f"spawning {agent} with no model parameter (option unset)"
+
+
 # ----------------------------------------------------------------------- init
 
 def cmd_init(root: Path, rest: list[str]) -> dict:
     import os
     import session
+    rest, raw = take_model_option(rest)
+    try:
+        model, how = model_option(raw)
+    except ValueError as e:
+        return stop(str(e))
     here = Path.cwd()
     os.chdir(root)  # the session's paths are relative to the project
     try:
@@ -119,8 +178,61 @@ def cmd_init(root: Path, rest: list[str]) -> dict:
         return stop(made["help"])
     sdir = root / made["dir"]
     (sdir / "start.md").write_text(made.pop("prompt"), encoding="utf-8")
-    record(sdir, "init", args=rest)
-    return {"ok": True, **made, "read": f"{made['dir']}/start.md"}
+    record(sdir, "init", args=rest, model=model, model_option=how)
+    return {"ok": True, **made, "read": f"{made['dir']}/start.md", "model": model, "model_option": how}
+
+
+# --------------------------------------------------------------------- status
+
+def _front(sdir: Path, key: str) -> str:
+    """One value from state.md's frontmatter, or ""."""
+    p = sdir / "state.md"
+    m = re.search(rf'^{key}:\s*"?([^"\n#]*)"?', p.read_text(encoding="utf-8"), re.MULTILINE) if p.is_file() else None
+    return m.group(1).strip() if m else ""
+
+
+def max_questions(sdir: Path) -> int:
+    v = _front(sdir, "max_questions") or _front(sdir, "max_iterations")
+    return int(v) if v.isdigit() else 0
+
+
+def questions_asked(text: str) -> int:
+    return sum(1 for q, n in HEADING_RE.findall(text) if q == "Q" and int(n) > 0)
+
+
+def phase_of(sdir: Path) -> str:
+    """The phase a session is in, from the files it holds."""
+    if (sdir / "spec.md").is_file():
+        return "R4_VALIDATE" if review_state(sdir)["passed"] else "R3_SPEC"
+    t = sdir / "transcript.md"
+    if t.is_file() and re.search(r"^##\s+A-(?:AUTO-)?\d+", t.read_text(encoding="utf-8"), re.MULTILINE):
+        return "R2_INTERVIEW"
+    if (sdir / "reality.md").is_file():
+        return "R1_5_RESEARCH"
+    sv = sdir / "survey"
+    if sv.is_dir() and any(f.suffix == ".md" and f.name != "run-plan.md" for f in sv.iterdir()):
+        return "R1_SYNTHESIZE"
+    return "R0_SURVEY"
+
+
+def mark_phase(sdir: Path) -> str:
+    """Work the phase out and keep state.md's `phase:` line in step with it."""
+    phase, p = phase_of(sdir), sdir / "state.md"
+    if p.is_file():
+        old = p.read_text(encoding="utf-8")
+        new = re.sub(r'^phase:.*$', f'phase: "{phase}"', old, count=1, flags=re.MULTILINE)
+        if new != old:
+            p.write_text(new, encoding="utf-8")
+    return phase
+
+
+def cmd_status(sdir: Path) -> dict:
+    t = sdir / "transcript.md"
+    out = {"ok": True, "phase": mark_phase(sdir), "model": spawn_model(sdir),
+           "questions": questions_asked(t.read_text(encoding="utf-8")) if t.is_file() else 0}
+    if max_questions(sdir):
+        out["max_questions"] = max_questions(sdir)
+    return out
 
 
 # --------------------------------------------------------------------- ledger
@@ -258,6 +370,14 @@ def cmd_answer(sdir: Path, a) -> dict:
     out = {"ok": True, "a": aid, "ledger_added": len(added), "ledger_removed": len(drop)}
     if qid:
         out["q"] = qid
+    cap = max_questions(sdir)
+    if cap and qid and not (sdir / "spec.md").is_file():
+        asked = questions_asked(tpath.read_text(encoding="utf-8"))
+        out["questions"], out["max_questions"] = asked, cap
+        if asked >= cap:
+            out["limit_reached"] = True
+            out["limit"] = ("the --max-questions limit is reached: ask no further interview question; "
+                            "say so and ask the user whether to finalize or to go on past the limit")
     if same:
         out["same_thing"] = same
         out["check"] = "earlier ledger lines about the same things; if one cannot hold beside this answer, ask the user which holds"
@@ -318,12 +438,13 @@ def cmd_review_brief(sdir: Path) -> dict:
     """Full pass, or a re-check of the last blocked round."""
     brief, diff = sdir / "review-brief.json", sdir / "review-diff.txt"
     st = review_state(sdir)
+    model = spawn_model(sdir)
     n = st["rounds"] + 1
     snap = sdir / "review" / f"spec-{st['rounds']}.md"
     if st["next"] == "full" or not snap.is_file():
         diff.unlink(missing_ok=True)
         brief.write_text(json.dumps({"mode": "full", "round": n}) + "\n", encoding="utf-8")
-        out = {"ok": True, "mode": "full", "round": n}
+        out = {"ok": True, "mode": "full", "round": n, "model": model, "spawn": spawn_line("spec-reviewer", model)}
         if st["rounds"] and st["next"] == "full" and not st["passed"]:
             out["why"] = "the re-check passed; one full pass over the whole spec confirms it before it is sealed"
         return out
@@ -334,7 +455,32 @@ def cmd_review_brief(sdir: Path) -> dict:
                                                  f"spec.md (round {st['rounds']})", "spec.md (now)", n=2)), encoding="utf-8")
     b = {"mode": "recheck", "round": n, "previous_flags": last.get("flags", []), "new_answers": new, "diff": str(diff)}
     brief.write_text(json.dumps(b, indent=2) + "\n", encoding="utf-8")
-    return {"ok": True, "mode": "recheck", "round": n, "brief": str(brief), "previous_flags": len(b["previous_flags"]), "new_answers": new}
+    return {"ok": True, "mode": "recheck", "round": n, "brief": str(brief), "previous_flags": len(b["previous_flags"]), "new_answers": new,
+            "model": model, "spawn": spawn_line("spec-reviewer", model)}
+
+
+# ------------------------------------------------------------------- appendix
+
+def write_appendix(sdir: Path) -> dict:
+    """Put the whole transcript under the spec body as its appendix, replacing any appendix already there."""
+    spec, t = sdir / "spec.md", sdir / "transcript.md"
+    if not spec.is_file():
+        return err(f"no spec at {spec}: write the spec body first")
+    if not t.is_file():
+        return err(f"no transcript at {t}")
+    old = spec.read_text(encoding="utf-8")
+    body = re.sub(r"\n-{3,}[ \t]*$", "", vs().split_spec_body_appendix(old)[0].rstrip()).rstrip()
+    new = body + "\n\n---\n\n" + APPENDIX_HEAD + t.read_text(encoding="utf-8").strip("\n") + "\n"
+    if new != old:
+        spec.write_text(new, encoding="utf-8")
+    return {"ok": True, "spec": str(spec), "answers": len(_answer_ids(sdir)), "changed": new != old}
+
+
+def cmd_appendix(sdir: Path) -> dict:
+    out = write_appendix(sdir)
+    if out["ok"]:
+        record(sdir, "appendix", answers=out["answers"])
+    return out
 
 
 def cmd_review(root: Path, sdir: Path) -> dict:
@@ -370,6 +516,8 @@ def cmd_validate(root: Path, sdir: Path, seal: bool) -> dict:
     if seal and st["rounds"] and not st["passed"]:
         return stop(f"the spec is not sealed: review round {st['rounds']} did not end in a clean full pass. "
                     f"Run review-brief and the reviewer again (next: a {'re-check' if st['next'] == 'recheck' else 'full pass'}).")
+    if (sdir / "spec.md").is_file() and (sdir / "transcript.md").is_file():
+        write_appendix(sdir)  # the appendix is the transcript as it stands now, whatever was asked since the body was written
     p = run([sys.executable, str(HERE / "validate-spec.py"), str(sdir / "spec.md"), str(sdir / "transcript.md"), *(["--seal"] if seal else [])], root)
     out = p.stdout + p.stderr
     fails = [m.group(1) for m in re.finditer(r"^  \d+\. (.+)$", out, re.MULTILINE)]
@@ -397,6 +545,10 @@ def cmd_handoff(root: Path, sdir: Path, a) -> dict:
 
 
 def cmd_amend_brief(root: Path, a) -> dict:
+    try:
+        model, how = model_option(a.model_option)
+    except ValueError as e:
+        return err(str(e))
     p = run([sys.executable, str(HERE / "amend-brief.py"), "--root", str(root), *(["--run", a.run] if a.run else [])], root)
     if p.returncode != 0:
         return err(p.stderr or p.stdout)
@@ -405,7 +557,8 @@ def cmd_amend_brief(root: Path, a) -> dict:
     out = {"ok": True, "summary": " ".join(l for l in lines if not l.startswith("Brief: ")), "brief": brief}
     if brief:
         out["dir"] = str(Path(brief).parent)
-        record(Path(brief).parent, "amend", run=a.run or "")
+        record(Path(brief).parent, "amend", run=a.run or "", model=model, model_option=how)
+        out["model"], out["model_option"] = model, how
     return out
 
 
@@ -507,7 +660,7 @@ def _parser() -> argparse.ArgumentParser:
     ap.add_argument("--root", default=".")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("init").add_argument("rest", nargs=argparse.REMAINDER)
-    for name in ("answer", "ledger", "size", "review-brief", "review", "validate", "handoff", "report"):
+    for name in ("status", "answer", "ledger", "size", "review-brief", "review", "appendix", "validate", "handoff", "report"):
         s = sub.add_parser(name)
         s.add_argument("--dir", required=True)
         if name == "answer":
@@ -518,7 +671,9 @@ def _parser() -> argparse.ArgumentParser:
             s.add_argument("--seal", action="store_true")
         if name == "handoff":
             s.add_argument("--continue-from", dest="continue_from")
-    sub.add_parser("amend-brief").add_argument("--run")
+    amend = sub.add_parser("amend-brief")
+    amend.add_argument("--run")
+    amend.add_argument("--model-option", dest="model_option")
     return ap
 
 
@@ -543,7 +698,9 @@ def main(argv: list[str]) -> int:
             out = {"answer": lambda: cmd_answer(sdir, a), "ledger": lambda: cmd_ledger(sdir, a), "size": lambda: cmd_size(root, sdir),
                    "review-brief": lambda: cmd_review_brief(sdir), "review": lambda: cmd_review(root, sdir),
                    "validate": lambda: cmd_validate(root, sdir, a.seal), "handoff": lambda: cmd_handoff(root, sdir, a),
-                   "report": lambda: cmd_report(sdir)}[a.cmd]()
+                   "report": lambda: cmd_report(sdir), "status": lambda: cmd_status(sdir), "appendix": lambda: cmd_appendix(sdir)}[a.cmd]()
+            if a.cmd != "status":
+                mark_phase(sdir)
     print(json.dumps(out))
     return 0
 

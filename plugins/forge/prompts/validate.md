@@ -7,7 +7,7 @@ These are judgement calls the validator does not make. Fix what you find in the 
 
 - **File references.** Every file path in the spec exists (Glob or Read), or is marked "[NEW]" as a proposed file. Fix a wrong path.
 - **Symbol references.** Key functions and types the spec names exist (Grep). Fix a wrong name.
-- **Coverage.** Every user story has acceptance criteria; every domain has 5 or more Observable Truths; every happy path has its error case; nothing the user asked for is missing (auth mentioned but no logout story).
+- **Coverage.** Every user story has acceptance criteria; everything the answers say a user or test must be able to observe has an Observable Truth; every happy path has its error case; nothing the user asked for is missing (auth mentioned but no logout story).
 
 ### The Verbatim-Fidelity Gate (hard stop, in code)
 
@@ -17,9 +17,9 @@ These are judgement calls the validator does not make. Fix what you find in the 
 forge validate --seal
 ```
 
-It runs `validate-spec.py` on the session's spec and transcript and prints one JSON line.
+It first puts the transcript as it stands now under the spec as its appendix (so answers given after the body was written are in it), then runs `validate-spec.py` on the session's spec and transcript and prints one JSON line.
 
-- **`ok` true**: the gate passed and the spec is sealed. Proceed to finalization.
+- **`ok` true**: the gate passed and the spec is sealed. Go on to step 8 of the FINALIZATION SEQUENCE.
 - **`ok` false**: `failures` lists each one with the item, the reason and the fix. Fix every one, run it again, and repeat until `ok` is true.
 
 It checks, in code: the transcript's depth; the required sections and typed tables; that every Locked item carries a quote of what the cited answer said or accepted, and that the quote states the decision; that every bullet and row in the cited sections has a citation; that every citation resolves to a real answer and none points at a question; that no requirement rests on a survey file alone; that every answer is cited somewhere; and that the appendix holds the whole transcript.

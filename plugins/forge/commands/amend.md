@@ -14,10 +14,10 @@ Argument: `$ARGUMENTS` is a trowel run name, or empty for the latest finished ru
 ## STEP 1: READ THE BUILD
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" amend-brief --run <RUN, only if one was given>
+"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root "${CLAUDE_PROJECT_DIR:-$PWD}" amend-brief --model-option '${user_config.model}' --run <RUN, only if one was given>
 ```
 
-It writes the brief to `amend-brief.json` beside the spec and prints one JSON line: `summary`, the brief's path as `brief`, and the session directory as `dir`. Show the user the summary. Every other `forge <command>` below is `"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root <project root> <command> --dir <dir>`, and prints one JSON line with `ok` in it. If it says there is nothing to amend, stop.
+Run it exactly as written apart from `--run`: `--model-option` hands code forge's `model` option, which it checks and keeps for the reviewer spawn in step 4. It writes the brief to `amend-brief.json` beside the spec and prints one JSON line: `summary`, the brief's path as `brief`, and the session directory as `dir`. Show the user the summary. Every other `forge <command>` below is `"${CLAUDE_PLUGIN_ROOT}/scripts/forge" --root <project root> <command> --dir <dir>`, and prints one JSON line with `ok` in it. If it says there is nothing to amend, stop.
 
 Read the brief in full, then `transcript.md` and the spec body (not the appendix). Open the run's `report.md` only for an item the brief cut short.
 
@@ -53,7 +53,7 @@ Change only what an answer changed. For each decision:
 - **Manual step:** move it to `## Manual Steps` as the next `MS-NNN`, citing the new answer; add the section (with its template line) if the spec has none.
 - **Requirement stands:** leave it alone. If the dispute showed why a builder misread it, add the one clarifying sentence the user gave, cited.
 
-Then follow the FINALIZATION SEQUENCE of `/forge:plan` (read `${CLAUDE_PLUGIN_ROOT}/commands/plan.md`, section "FINALIZATION — CRITICAL", and `phases/spec.md` in the session directory when it exists: it holds the spec's rules and the review and validation phases that sequence refers to) from step 3: replace the appendix with the whole new transcript, run the spec review (step 4.5: `forge review-brief`, the reviewer, `forge review`) and the validator gate (step 5: `forge validate --seal`), and update the JSON spec. Skip the cold read (step 4.2) unless an answer added a requirement. The model lines in `plan.md` show an unsubstituted placeholder when read from a file; its own rules treat that as "option unset", so spawn the reviewer with no `model` parameter.
+Then follow the FINALIZATION SEQUENCE from step 4. It is in `phases/spec.md` in the session directory, with the spec's rules and the review and validation phases it refers to; for a session whose `phases/spec.md` has no such heading (an older forge wrote it), read `${CLAUDE_PLUGIN_ROOT}/prompts/finalization.md`, `spec-review.md` and `validate.md`. From step 4: run `forge appendix` so the appendix holds the whole new transcript (do not edit the appendix yourself), run the spec review (step 6: `forge review-brief`, which also prints the `model` for the spawn, then the reviewer, then `forge review`) and the validator gate (step 7: `forge validate --seal`), and update the JSON spec. Skip the cold read (step 5) unless an answer added a requirement.
 
 If no answer changed the spec, skip this step and say so.
 

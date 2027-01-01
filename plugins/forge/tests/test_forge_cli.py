@@ -122,7 +122,8 @@ def test_review_numbers_rounds_and_the_next_one_is_a_recheck(session):
     answer(session, question="Which tier?", options=OPTS, answer="Shared only",
            settles=[{"thing": "pool node", "aspect": "tier", "holds": "the shared tier"}])
     (root / sdir / "spec.md").write_text("# Spec\n\n- FR-001: \"the shared tier\" [from A-001]\n")
-    assert forge(root, "review-brief", "--dir", sdir) == {"ok": True, "mode": "full", "round": 1}
+    assert forge(root, "review-brief", "--dir", sdir) == {"ok": True, "mode": "full", "round": 1, "model": "",
+                                                           "spawn": "spawning spec-reviewer with no model parameter (option unset)"}
     flags = [{"id": f"FLAG-{i:03d}", "citation": "A-001", "typed_row": None, "ambiguity": "x"} for i in range(1, 8)]
     out = _review(root, sdir, flags)
     assert out["ok"] and out["round"] == 1 and out["verdict"] == "block" and len(out["flags"]) == 7
@@ -204,3 +205,108 @@ def test_help_can_be_reached_by_an_agent_and_says_when():
 def test_every_agent_file_is_an_agent_that_is_spawned():
     """A reference document in agents/ is registered as an agent and can be spawned by mistake."""
     assert sorted(p.stem for p in (PLUGIN / "agents").glob("*.md")) == ["build-reader", "researcher", "spec-reviewer"]
+
+
+# --------------------------------------------------- what code does so that no prompt has to
+
+def test_the_model_option_is_checked_at_init_and_printed_for_the_spawn(tmp_path):
+    """The option arrives as text from the command file; code decides, and review-brief says what to pass."""
+    unset = forge(tmp_path, "init", "--model-option", "", "one thing", "--no-survey")
+    assert unset["ok"] and unset["model"] == "" and unset["model_option"] == "unset"
+    raw = forge(tmp_path, "init", "--model-option", "${user_config.model}", "two thing", "--no-survey")
+    assert raw["ok"] and raw["model"] == "" and raw["model_option"] == "not substituted"
+    assert raw["dir"].endswith("two-thing"), "the option must not reach the feature name"
+    opus = forge(tmp_path, "init", "--model-option", "opus", "three thing", "--no-survey")
+    assert opus["model"] == "opus" and forge(tmp_path, "status", "--dir", opus["dir"])["model"] == "opus"
+    (tmp_path / opus["dir"] / "spec.md").write_text("# Spec\n")
+    brief = forge(tmp_path, "review-brief", "--dir", opus["dir"])
+    assert brief["model"] == "opus" and brief["spawn"] == "spawning spec-reviewer with model=opus"
+    bad = forge(tmp_path, "init", "--model-option", "gpt", "four thing", "--no-survey")
+    assert bad["ok"] is False and bad["stop"] == ('forge model option: "gpt" is not an accepted value. '
+                                                  "Accepted values are: opus, sonnet, haiku, fable, inherit.")
+    assert not (tmp_path / "forge-specs" / "four-thing").exists(), "a refused option starts no session"
+
+
+def test_plan_and_amend_hand_the_option_to_code_and_carry_no_reading_rules():
+    """One place decides what the option means: forge.py. The commands only pass it on, single-quoted so the shell leaves it alone."""
+    for name, sub in (("plan.md", "init"), ("amend.md", "amend-brief")):
+        text = (PLUGIN / "commands" / name).read_text()
+        assert text.count("${user_config.model}") == 1, f"{name} passes the option to code once"
+        assert f"{sub} --model-option '${{user_config.model}}'" in text
+        assert "between the arrows" not in text and "Exactly one of" not in text
+    assert "user_config" not in (PLUGIN / "commands" / "resume.md").read_text()
+
+
+def test_appendix_is_written_by_code_and_follows_the_transcript(session):
+    root, sdir = session
+    answer(session, question="Which tier?", options=OPTS, answer="Shared only", nothing_settled="test")
+    spec = root / sdir / "spec.md"
+    assert forge(root, "appendix", "--dir", sdir)["ok"] is False, "no body yet"
+    spec.write_text("# Spec\n\n## Codebase References\n\n- x\n\n---\n\n## Appendix: Interview Transcript (EMBEDDED VERBATIM)\n\nmy own summary\n")
+    out = forge(root, "appendix", "--dir", sdir)
+    text = spec.read_text()
+    assert out["ok"] and out["answers"] == 1 and "my own summary" not in text
+    assert text.count("## Appendix: Interview Transcript") == 1 and text.split("## Appendix")[0].count("\n---\n") == 1
+    assert text.endswith((root / sdir / "transcript.md").read_text().strip("\n") + "\n")
+    assert forge(root, "appendix", "--dir", sdir)["changed"] is False
+    answer(session, question="Nodes only?", options=OPTS, answer="Spot opt-in", nothing_settled="test")
+    forge(root, "validate", "--dir", sdir)  # the gate refreshes it, so an answer given after the body is never missing
+    assert "## A-002" in spec.read_text()
+
+
+def test_status_works_the_phase_out_from_the_files_and_keeps_state_in_step(tmp_path):
+    out = forge(tmp_path, "init", "demo thing")
+    sdir, s = out["dir"], tmp_path / out["dir"]
+    phase = lambda: forge(tmp_path, "status", "--dir", sdir)["phase"]
+    assert phase() == "R0_SURVEY"
+    (s / "survey" / "run-plan.md").write_text("plan")
+    assert phase() == "R0_SURVEY", "the run plan is not a survey file"
+    (s / "survey" / "architecture.md").write_text("x")
+    assert phase() == "R1_SYNTHESIZE"
+    (s / "reality.md").write_text("x")
+    assert phase() == "R1_5_RESEARCH"
+    answer((tmp_path, sdir), question="Which tier?", options=OPTS, answer="Shared only", nothing_settled="test")
+    assert 'phase: "R2_INTERVIEW"' in (s / "state.md").read_text(), "every command keeps the line current"
+    (s / "spec.md").write_text("# Spec\n")
+    assert phase() == "R3_SPEC"
+
+
+def test_max_questions_is_counted_by_answer_and_not_after_the_spec_is_written(tmp_path):
+    out = forge(tmp_path, "init", "demo thing", "--no-survey", "--max-questions", "2")
+    sess = (tmp_path, out["dir"])
+    ask = lambda: answer(sess, question="Which tier?", options=OPTS, answer="Shared only", nothing_settled="test")
+    first = ask()
+    assert first["questions"] == 1 and first["max_questions"] == 2 and "limit_reached" not in first
+    assert ask()["limit_reached"] is True
+    (tmp_path / out["dir"] / "spec.md").write_text("# Spec\n")
+    assert "limit_reached" not in ask(), "questions the cold read and the review raise are not counted"
+
+
+def test_a_session_has_no_draft_file_and_starts_with_the_run_plan(tmp_path):
+    out = forge(tmp_path, "init", "demo thing")
+    s = tmp_path / out["dir"]
+    start = (s / "start.md").read_text()
+    assert not (s / "draft.md").exists() and "draft.md" not in start and "Draft File" not in start
+    begin = start[start.index("## BEGIN NOW"):]
+    assert "run plan" in begin and "Explore" not in begin and "4 R0" not in begin
+    assert 'subagent_type: "general-purpose"' in start, "Explore agents cannot write the survey files"
+    assert start.count("--- CONTEXT SUMMARY ---") == 0
+
+
+def test_the_finalization_sequence_is_on_disk_in_the_session(tmp_path):
+    """A summarized or resumed session no longer has the command's text; it has the phase files."""
+    out = forge(tmp_path, "init", "demo thing", "--no-survey")
+    spec_phase = (tmp_path / out["dir"] / "phases" / "spec.md").read_text()
+    assert "## FINALIZATION SEQUENCE" in spec_phase and "`forge appendix`" in spec_phase
+    assert "{{" not in spec_phase and "${CLAUDE_PLUGIN_ROOT}" not in spec_phase
+    steps = re.findall(r"^(\d+(?:\.\d+)?)\. ", spec_phase[spec_phase.index("## FINALIZATION SEQUENCE"):spec_phase.index("### REQUIREMENT CLASSIFICATION")], re.MULTILINE)
+    assert steps == [str(i) for i in range(1, 15)], "whole numbers, in order"
+    plan = (PLUGIN / "commands" / "plan.md").read_text()
+    assert "FINALIZATION SEQUENCE" in plan and "forge size" not in plan, "plan.md points at the sequence and does not repeat it"
+
+
+def test_no_prompt_asks_for_more_questions_than_the_tool_takes_or_for_a_quota():
+    prompts = "".join(f.read_text() for f in (PLUGIN / "prompts").glob("*.md"))
+    assert "six sub-questions" not in prompts and "min 5" not in prompts and "5 or more Observable" not in prompts
+    assert "spawn at least 1 researcher" not in prompts and "Mandatory Follow-up" not in prompts
+    assert prompts.count("### THE RULES") == 1 and "### CRITICAL RULES" not in prompts

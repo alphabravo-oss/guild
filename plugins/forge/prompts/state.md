@@ -2,9 +2,8 @@
 active: true
 engine: forge
 version: "2.0.0"
-phase: "R0_SURVEY"
-iteration: 1
-max_iterations: {{MAX_QUESTIONS}}
+phase: "R0_SURVEY"  # kept current by forge (see `forge status`); do not edit
+max_questions: {{MAX_QUESTIONS}}  # 0 = no limit
 started_at: "{{STARTED_AT}}"
 spec_type: ""  # Set in the R-pre first look: GREENFIELD, MIGRATION, BUG_FIX, REFACTOR
 entrypoint_node_id: ""  # Set in R2 INTERVIEW (brownfield only): flow-graph node ID where new work attaches, user-confirmed in references/brownfield.md R2 step 3
@@ -15,7 +14,6 @@ output_dir: "{{OUTPUT_DIR}}"
 spec_path: "{{SPEC_PATH}}"
 json_path: "{{JSON_PATH}}"
 progress_path: "{{PROGRESS_PATH}}"
-draft_path: "{{DRAFT_PATH}}"
 transcript_path: "{{TRANSCRIPT_PATH}}"
 state_path: "{{STATE_PATH}}"
 survey_dir: "{{SURVEY_DIR}}"

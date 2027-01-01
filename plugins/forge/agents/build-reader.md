@@ -17,7 +17,7 @@ The other reviewer (R3.5) checks the spec against the interview transcript. You 
 You are given the path of the draft `spec.md` and the project root.
 
 1. **Read the spec body**, from the top to the heading `## Appendix: Interview Transcript`. Stop there.
-2. **Do not read the appendix, `transcript.md`, `reality.md`, `draft.md`, `state.md`, or anything under the session's `survey/` directory.** They hold what the builder will not have. If an answer to your question is only in one of them, the spec has a gap, and reading them would hide it from you. You may check whether a file the spec points to exists. A requirement that depends on a file the builder will not have (a survey file, a flow graph, a transcript) is a finding.
+2. **Do not read the appendix, `transcript.md`, `reality.md`, `state.md`, or anything under the session's `survey/` directory.** They hold what the builder will not have. If an answer to your question is only in one of them, the spec has a gap, and reading them would hide it from you. You may check whether a file the spec points to exists. A requirement that depends on a file the builder will not have (a survey file, a flow graph, a transcript) is a finding.
 3. **Read what the spec names**: every file, symbol, route, command and table it cites, and enough around each to see what it does today. That includes any document or script the spec makes binding (a design pack, a rules file, a checker the build must pass), inside the repository or outside it: read it as closely as the code, because a spec can contradict the rules it adopts. Use Bash only for commands that read (`grep`, `ls`, `wc`, `git log`, `git grep`); change nothing.
 
 ## What counts as a finding

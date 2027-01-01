@@ -12,12 +12,12 @@ The words of every instruction live in ../prompts/, one file per phase. This
 module only decides which of them a run gets and fills in the session's own
 values (`{{NAME}}`). The opening instructions carry R0 and R1, which run at
 once; the later phases are written to phases/*.md in the session directory and
-read when the run reaches them.
+read when the run reaches them. The finalization sequence is one of them, so it
+is on disk for a resumed or summarized session.
 """
 
 from __future__ import annotations
 
-import os
 import re
 import sys
 from datetime import datetime, timezone
@@ -25,8 +25,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PROMPTS = HERE.parent / "prompts"
-SOURCE_EXT = (".go", ".ts", ".tsx", ".js", ".jsx", ".py", ".rs", ".swift")
-SKIP_DIRS = ("node_modules", ".git", "vendor")
 VALUE_FLAGS = {"--context": "context_file", "--output-dir": "output_dir", "--max-questions": "max_questions",
                "--prompt": "user_prompt", "--focus": "focus_dirs"}
 # Run-plan flags: the planning session reads them from the command line itself
@@ -92,16 +90,6 @@ def slug(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9-]", "", base)[:60]
 
 
-def count_sources(root: Path) -> int:
-    """Source files within four directories of the root, outside dependencies: a rough size for the opening prompt."""
-    n = 0
-    for dirpath, dirnames, filenames in os.walk(root):
-        rel = Path(dirpath).relative_to(root).parts
-        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and len(rel) < 4]
-        n += sum(1 for f in filenames if f.endswith(SOURCE_EXT))
-    return n
-
-
 def head(s: str, n: int) -> str:
     return "\n".join(s.split("\n")[:n]).rstrip("\n")
 
@@ -120,27 +108,26 @@ def create(root: Path, argv: list[str]) -> dict:
     v = {
         "FEATURE_NAME": name, "FEATURE_SLUG": sl, "OUTPUT_DIR": out, "CONTEXT_FILE": a["context_file"], "CONTEXT_CONTENT": context,
         "SPEC_PATH": f"{sdir}/spec.md", "JSON_PATH": f"{sdir}/spec.json", "PROGRESS_PATH": f"{sdir}/progress.txt",
-        "DRAFT_PATH": f"{sdir}/draft.md", "STATE_PATH": f"{sdir}/state.md", "TRANSCRIPT_PATH": f"{sdir}/transcript.md",
+        "STATE_PATH": f"{sdir}/state.md", "TRANSCRIPT_PATH": f"{sdir}/transcript.md",
         "SURVEY_DIR": f"{sdir}/survey", "REALITY_PATH": f"{sdir}/reality.md", "PHASE_DIR": f"{sdir}/phases",
         "TIMESTAMP": datetime.now().strftime("%Y-%m-%d"), "STARTED_AT": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "FORGE_CMD": str(HERE / "forge"), "MAX_QUESTIONS": a["max_questions"], "USER_PROMPT": a["user_prompt"], "FOCUS_DIRS": a["focus_dirs"],
         "NO_SURVEY": "true" if no_survey else "false", "FIRST_PRINCIPLES": "true" if a["first_principles"] else "false",
-        "SRC_COUNT": count_sources(root), "PROJECT_LANG_SHOWN": lang or "unknown (survey will detect)",
-        "FOCUS_SHOWN": a["focus_dirs"] or "entire project", "SURVEY_MODE": "SKIPPED" if no_survey else "ACTIVE",
+        "PROJECT_LANG_SHOWN": lang or "unknown (the first look will tell)", "PLUGIN_ROOT": str(HERE.parent),
+        "FOCUS_SHOWN": a["focus_dirs"] or "none given; the run plan picks the target directories",
+        "SURVEY_MODE": "off (--no-survey)" if no_survey else "decided by the run plan",
+        "MAX_QUESTIONS_SHOWN": a["max_questions"] if int(a["max_questions"]) > 0 else "no limit",
     }
 
-    # What the survey agents and the synthesis are told about the user's context file and --focus.
+    # What every survey agent is told about the user's context file and --focus. It appears once, in the shared opening.
     scope = ""
     if context:
-        scope = ("\nSCOPE GUIDANCE — A context file was provided. Focus your exploration on the areas\n"
-                 "of the codebase RELEVANT to this context. Do not map the entire repo — focus on\n"
-                 "what matters for this feature/spec:\n\n--- CONTEXT SUMMARY ---\n" + head(context, 200) +
-                 "\n--- END CONTEXT SUMMARY ---\n\nExplore code related to the above. Skip unrelated packages/modules.")
+        scope = ("\nThe user supplied this description of the work. Survey the code it concerns and skip\n"
+                 "unrelated packages:\n\n--- CONTEXT SUMMARY ---\n" + head(context, 200) + "\n--- END CONTEXT SUMMARY ---\n")
     if a["focus_dirs"]:
-        scope += (f"\n\nFOCUS DIRECTORIES: {a['focus_dirs']}\nPrioritize these directories. You may look outside them for dependencies and patterns,\n"
-                  "but spend most of your time within these paths.")
+        scope += (f"\nFocus directories: {a['focus_dirs']}. Spend most of your time in these; look outside them only for\n"
+                  "what they depend on and the patterns they follow.\n")
     v["SCOPE_GUIDANCE"] = scope
-    v["SCOPE_SUFFIX"] = " relevant to the feature described in the SCOPE GUIDANCE below" if scope else ""
     v["SYNTH_CONTEXT"] = ("\n### Feature Context\n\nThe user provided a context file describing what they want to build. Use this to PRIORITIZE\n"
                           "your synthesis — highlight the parts of the codebase most relevant to this feature and\n"
                           "deprioritize areas that don't apply.\n\n--- FEATURE CONTEXT ---\n" + head(context, 300) +
@@ -148,15 +135,14 @@ def create(root: Path, argv: list[str]) -> dict:
     v["USER_INTENT_LINE"] = f"- **User Intent:** {a['user_prompt']}" if a["user_prompt"] else ""
     v["USER_INTENT_BLOCK"] = fill("user-intent.md", v).rstrip("\n") if a["user_prompt"] else ""
     if no_survey:
-        v["BEGIN_NOW"] = ("Survey is skipped (--no-survey passed). Begin the interview immediately by asking your first question "
-                          f'about "{name}" using AskUserQuestion.')
-        v["SURVEY_STATUS"] = "Skipped (--no-survey)"
+        v["BEGIN_NOW"] = ("The survey, the request trace and research are off (--no-survey). Do the first look in the command's RUN PLAN "
+                          "section for the spec type and the pre-divided-work check. Then read "
+                          f"`{v['PHASE_DIR']}/research.md` and go on to R1.75 and the interview.")
     else:
-        v["BEGIN_NOW"] = ("Start by spawning the 4 R0 Explore agents in parallel in a SINGLE message (architecture, data, surface, infra)."
-                          f"\n\nReplace {{SURVEY_DIR}} in the agent prompts with: {v['SURVEY_DIR']}"
-                          + (f"\n\nFocus codebase survey agents on these directories: {a['focus_dirs']}" if a["focus_dirs"] else ""))
-        v["SURVEY_STATUS"] = "\n".join(f"- [ ] {x}" for x in ("Architecture agent", "Data agent", "Surface agent", "Infra agent",
-                                                              "Reality document synthesized"))
+        v["BEGIN_NOW"] = ("Start with the run plan: the first look in the command's RUN PLAN section. It decides whether the survey runs, "
+                          "over which directories and with how many agents. Spawn no agent before the run plan is written."
+                          + (f"\n\nThe user gave these focus directories; they are the target unless the first look shows otherwise: {a['focus_dirs']}"
+                             if a["focus_dirs"] else ""))
 
     # The later phases, read from files when the run reaches each.
     research = (text("research-skipped.md") + text("implicit-facts-no-survey.md")) if no_survey else \
@@ -168,7 +154,7 @@ def create(root: Path, argv: list[str]) -> dict:
         interview += fill("context.md", v)
         if re.search(r"^## .* Research Context", context, re.MULTILINE):  # research another planning tool already did
             interview += text("prior-research.md")
-    spec = text("spec.md") + text("spec-review.md") + text("validate.md") + text("finalization.md")
+    spec = fill("finalization.md", v) + text("spec.md") + fill("spec-review.md", v) + text("validate.md")
 
     # The opening instructions: R0 and R1, the table of phase files, this session's values.
     opening = text("survey-skipped.md") if no_survey else fill("survey.md", v) + fill("synthesize.md", v)
@@ -178,11 +164,11 @@ def create(root: Path, argv: list[str]) -> dict:
     (base / "survey").mkdir(parents=True, exist_ok=True)
     (base / "phases").mkdir(exist_ok=True)
     for rel, body in (("phases/research.md", research), ("phases/interview.md", interview), ("phases/spec.md", spec),
-                      ("state.md", fill("state.md", v)), ("draft.md", fill("draft.md", v)),
+                      ("state.md", fill("state.md", v)),
                       ("transcript.md", fill("transcript.md", v)), ("decisions.md", fill("decisions.md", v))):
         (base / rel).write_text(body, encoding="utf-8")
 
-    banner = ["Forge - Codebase-Aware Specification Engine", "", f"Feature: {name}", f"State: {v['STATE_PATH']}", f"Draft: {v['DRAFT_PATH']}",
+    banner = ["Forge - Codebase-Aware Specification Engine", "", f"Feature: {name}", f"State: {v['STATE_PATH']}",
               f"Transcript: {v['TRANSCRIPT_PATH']}", f"Output: {v['SPEC_PATH']}", f"JSON: {v['JSON_PATH']}", f"Survey: {v['SURVEY_DIR']}",
               f"Reality: {v['REALITY_PATH']}"]
     if a["context_file"]:
@@ -191,7 +177,7 @@ def create(root: Path, argv: list[str]) -> dict:
     if no_survey:
         banner.append("Survey: SKIPPED (--no-survey)")
     else:
-        banner.append("Survey: ACTIVE (4 parallel agents)")
+        banner.append("Survey: decided by the run plan")
         if a["focus_dirs"]:
             banner.append(f"Focus: {a['focus_dirs']}")
     if a["first_principles"]:
